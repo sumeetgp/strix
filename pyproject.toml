@@ -49,6 +49,7 @@ python = "^3.12"
 # Core CLI dependencies
 litellm = { version = "~1.81.1", extras = ["proxy"] }
 tenacity = "^9.0.0"
+mcp = "^2.3.0"  # MCP client/server SDK — powers the mcp_client AI-redteam tool
 pydantic = {extras = ["email"], version = "^2.11.3"}
 rich = "*"
 docker = "^7.1.0"

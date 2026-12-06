@@ -42,6 +42,11 @@ if not SANDBOX_MODE:
     from .terminal import *  # noqa: F403
     from .thinking import *  # noqa: F403
     from .todo import *  # noqa: F403
+    # MCP client (AI-redteam) — optional; degrades gracefully if `mcp` SDK absent
+    try:
+        from .mcp_client import *  # noqa: F403
+    except ImportError:
+        pass
 
     if HAS_PERPLEXITY_API:
         from .web_search import *  # noqa: F403
@@ -52,6 +57,11 @@ else:
     from .proxy import *  # noqa: F403
     from .python import *  # noqa: F403
     from .terminal import *  # noqa: F403
+    # MCP client (AI-redteam) — optional; degrades gracefully if `mcp` SDK absent
+    try:
+        from .mcp_client import *  # noqa: F403
+    except ImportError:
+        pass
 
 __all__ = [
     "ImplementedInClientSideOnlyError",

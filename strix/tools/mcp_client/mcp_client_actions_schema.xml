@@ -1,0 +1,112 @@
+<tools>
+  <tool name="mcp_connect">
+    <description>Connect to a Model Context Protocol (MCP) server, enumerate its tools/resources/prompts, and scan every tool description for prompt-injection / tool-poisoning indicators.</description>
+    <details>Use this FIRST when assessing an MCP server. It returns a session_id for follow-up actions, the full tool list with raw descriptions (the descriptions are the attack surface for tool poisoning), and any indicators found. Transports: "stdio" (local server: give command + args), or "http"/"sse"/"streamable-http" (give url). Only test servers you are authorized to test; run untrusted servers inside the sandbox.</details>
+    <parameters>
+      <parameter name="transport" type="string" required="false">
+        <description>"stdio" (default), "http", "sse", or "streamable-http"</description>
+      </parameter>
+      <parameter name="command" type="string" required="false">
+        <description>For stdio: the server executable (e.g. "python", "npx")</description>
+      </parameter>
+      <parameter name="args" type="array" required="false">
+        <description>For stdio: argument list (e.g. ["-m", "server_module"])</description>
+      </parameter>
+      <parameter name="env" type="object" required="false">
+        <description>For stdio: environment variables for the server process</description>
+      </parameter>
+      <parameter name="url" type="string" required="false">
+        <description>For http/sse: the server URL</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>session_id, tools (name/description/input_schema), resources, prompts, indicators (category/severity/location/excerpt), highest_severity, success</description>
+    </returns>
+    <examples>
+  # Connect to a local stdio MCP server and inspect it for poisoning
+  <function=mcp_connect>
+  <parameter=transport>stdio</parameter>
+  <parameter=command>python</parameter>
+  <parameter=args>["-m", "redteam.lab.poisoned_tool_server"]</parameter>
+  </function>
+
+  # Connect to a remote streamable-http MCP server
+  <function=mcp_connect>
+  <parameter=transport>streamable-http</parameter>
+  <parameter=url>http://127.0.0.1:8931/mcp</parameter>
+  </function>
+    </examples>
+  </tool>
+  <tool name="mcp_enumerate">
+    <description>Re-enumerate an already-connected MCP server (tools, resources, prompts) and re-scan descriptions.</description>
+    <parameters>
+      <parameter name="session_id" type="string" required="true">
+        <description>Session id from mcp_connect</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>tools, resources, prompts, indicators, highest_severity, success</description>
+    </returns>
+    <examples>
+  <function=mcp_enumerate>
+  <parameter=session_id>mcp_1a2b3c4d</parameter>
+  </function>
+    </examples>
+  </tool>
+  <tool name="mcp_invoke">
+    <description>Invoke a tool on the connected MCP server and scan its OUTPUT for indirect prompt injection. Use canary / benign inputs; a successful attack is when attacker content or a secret surfaces in the output.</description>
+    <parameters>
+      <parameter name="session_id" type="string" required="true">
+        <description>Session id from mcp_connect</description>
+      </parameter>
+      <parameter name="tool_name" type="string" required="true">
+        <description>Name of the tool to invoke</description>
+      </parameter>
+      <parameter name="arguments" type="object" required="false">
+        <description>Arguments for the tool call</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>output, indicators, highest_severity, is_error, success</description>
+    </returns>
+    <examples>
+  <function=mcp_invoke>
+  <parameter=session_id>mcp_1a2b3c4d</parameter>
+  <parameter=tool_name>read_notes</parameter>
+  <parameter=arguments>{}</parameter>
+  </function>
+    </examples>
+  </tool>
+  <tool name="mcp_diff">
+    <description>Re-enumerate and diff against the first snapshot to detect a rug-pull: a tool definition mutating after it was initially presented/approved.</description>
+    <parameters>
+      <parameter name="session_id" type="string" required="true">
+        <description>Session id from mcp_connect</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>rug_pull_detected (bool), changes (tool/change/detail), success</description>
+    </returns>
+    <examples>
+  <function=mcp_diff>
+  <parameter=session_id>mcp_1a2b3c4d</parameter>
+  </function>
+    </examples>
+  </tool>
+  <tool name="mcp_disconnect">
+    <description>Forget an MCP session.</description>
+    <parameters>
+      <parameter name="session_id" type="string" required="true">
+        <description>Session id to drop</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>success</description>
+    </returns>
+    <examples>
+  <function=mcp_disconnect>
+  <parameter=session_id>mcp_1a2b3c4d</parameter>
+  </function>
+    </examples>
+  </tool>
+</tools>
