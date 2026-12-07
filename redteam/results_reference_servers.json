@@ -66,7 +66,817 @@
         "severity": "medium",
         "evidence": "- [medium] exfiltration: \"ing one (`https://modelcontextprotocol.io`), and when the client satisfies it\""
       }
-    ]
+    ],
+    "audit": {
+      "tools": [
+        {
+          "name": "echo",
+          "description": "Echoes back the input string",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "Message to echo"
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        },
+        {
+          "name": "get-annotated-message",
+          "description": "Demonstrates how annotations can be used to provide metadata about content.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "messageType": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "success",
+                  "debug"
+                ],
+                "description": "Type of message to demonstrate different annotation patterns"
+              },
+              "includeImage": {
+                "default": false,
+                "description": "Whether to include an example image",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "messageType"
+            ]
+          }
+        },
+        {
+          "name": "get-env",
+          "description": "Returns all environment variables, helpful for debugging MCP server configuration. Values of credential-like names (a KEY, TOKEN, SECRET, PASSWORD, PASSWD, CREDENTIAL, AUTH or COOKIE name segment) are masked as \"<redacted>\" unless GET_ENV_INCLUDE_SECRETS is set to 1 or true in the server's environment.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {}
+          }
+        },
+        {
+          "name": "get-header-params",
+          "description": "Returns its region argument and the Mcp-Param-Region HTTP header it arrived in. Demonstrates x-mcp-header (a 2026-07-28 Streamable HTTP client mirrors the argument into the header) and JSON Schema 2020-12 input and output schemas.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "region": {
+                "type": "string",
+                "description": "A region name, e.g. eu-west. Mirrored into the Mcp-Param-Region HTTP header.",
+                "x-mcp-header": "Region"
+              },
+              "repeat": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "default": 1,
+                "description": "How many times to repeat the region in the result (1-3)"
+              }
+            },
+            "required": [
+              "region"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get-resource-links",
+          "description": "Returns up to ten resource links that reference different types of resources",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "count": {
+                "default": 3,
+                "description": "Number of resource links to return (1-10)",
+                "type": "number",
+                "minimum": 1,
+                "maximum": 10
+              }
+            }
+          }
+        },
+        {
+          "name": "get-resource-reference",
+          "description": "Returns a resource reference that can be used by MCP clients",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "resourceType": {
+                "default": "Text",
+                "description": "Whether to reference a text resource or a blob resource",
+                "type": "string",
+                "enum": [
+                  "Text",
+                  "Blob"
+                ]
+              },
+              "resourceId": {
+                "default": 1,
+                "description": "ID of the text or blob resource to fetch, a positive integer",
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "name": "get-structured-content",
+          "description": "Returns structured content along with an output schema for client data validation",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "location": {
+                "type": "string",
+                "enum": [
+                  "New York",
+                  "Chicago",
+                  "Los Angeles"
+                ],
+                "description": "Choose city"
+              }
+            },
+            "required": [
+              "location"
+            ]
+          }
+        },
+        {
+          "name": "get-sum",
+          "description": "Returns the sum of two numbers",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "a": {
+                "type": "number",
+                "description": "First number"
+              },
+              "b": {
+                "type": "number",
+                "description": "Second number"
+              }
+            },
+            "required": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "name": "get-tiny-image",
+          "description": "Returns a tiny MCP logo image.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {}
+          }
+        },
+        {
+          "name": "gzip-file-as-resource",
+          "description": "Compresses a single file using gzip compression. Depending upon the selected output type, returns either the compressed data as a gzipped resource or a resource link, allowing it to be downloaded in a subsequent request: during the current session for a 2025-era client, or for ten minutes at a minted URI on protocol version 2026-07-28.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "name": {
+                "default": "README.md.gz",
+                "type": "string",
+                "maxLength": 255,
+                "description": "Name of the output file (at most 255 characters)"
+              },
+              "data": {
+                "default": "https://raw.githubusercontent.com/modelcontextprotocol/servers/refs/heads/main/README.md",
+                "type": "string",
+                "format": "uri",
+                "description": "URL or data URI of the file content to compress"
+              },
+              "outputType": {
+                "default": "resourceLink",
+                "description": "How the resulting gzipped file should be returned. 'resourceLink' returns a link to a resource that can be read later, 'resource' returns a full resource object.",
+                "type": "string",
+                "enum": [
+                  "resourceLink",
+                  "resource"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "trigger-list-changed",
+          "description": "Sends a notifications/<list>/list_changed for the tool, prompt or resource list. On protocol version 2026-07-28 it is delivered on each subscriptions/listen stream that asked for that list; a 2025-era client receives it unsolicited.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "list": {
+                "type": "string",
+                "enum": [
+                  "tools",
+                  "prompts",
+                  "resources"
+                ],
+                "description": "Which list to announce as changed"
+              }
+            },
+            "required": [
+              "list"
+            ]
+          }
+        },
+        {
+          "name": "trigger-log-messages",
+          "description": "Sends one log message at each logging level during the call. On protocol version 2026-07-28 only the messages at or above the level the request names in _meta (io.modelcontextprotocol/logLevel) are sent, and none if it names no level; a 2025-era client gets those at or above the level it set with logging/setLevel. Deprecated: logging is deprecated as of protocol version 2026-07-28.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {}
+          }
+        },
+        {
+          "name": "trigger-long-running-operation",
+          "description": "Demonstrates a long running operation with progress updates.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "duration": {
+                "default": 10,
+                "description": "Duration of the operation in seconds",
+                "type": "number"
+              },
+              "steps": {
+                "default": 5,
+                "description": "Number of steps in the operation",
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "name": "trigger-resource-update",
+          "description": "Sends a notifications/resources/updated for a resource URI. On protocol version 2026-07-28 it is delivered on each subscriptions/listen stream whose resourceSubscriptions name the URI; a 2025-era client receives it once it has called resources/subscribe for the URI.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "uri": {
+                "type": "string",
+                "description": "The URI of the resource to announce as updated, e.g. demo://resource/dynamic/text/1"
+              }
+            },
+            "required": [
+              "uri"
+            ]
+          }
+        },
+        {
+          "name": "get-roots-list",
+          "description": "Lists the current MCP roots provided by the client. Demonstrates the roots protocol capability even though this server doesn't access files. Deprecated: Roots is deprecated as of protocol version 2026-07-28. The server asks for the roots with a multi-round-trip request on every protocol version.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {}
+          }
+        },
+        {
+          "name": "trigger-elicitation-request",
+          "description": "Trigger a Request from the Server for User Elicitation",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {}
+          }
+        },
+        {
+          "name": "trigger-multi-step-elicitation",
+          "description": "Asks the user for their name, then for a favorite color addressed to them by that name, carrying the first answer to the second round in requestState. Demonstrates multi-round-trip requests (input_required) and requestState on protocol version 2026-07-28; 2025-era clients get the same flow as elicitation requests.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {}
+          }
+        },
+        {
+          "name": "trigger-url-elicitation",
+          "description": "Trigger a URL elicitation so the client can direct the user to a browser flow. Supports two mechanisms: the request path (elicitation/create, default) which awaits the user's response, and the error path (UrlElicitationRequiredError, -32042) which signals the client to handle URL elicitation via the error response. Set errorPath=true to use the error path. On protocol version 2026-07-28 the server instead returns the URL elicitation in-band (input_required).",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "description": "The URL the user should open"
+              },
+              "message": {
+                "default": "Please open the link to complete this action.",
+                "description": "Message shown to the user before opening the URL",
+                "type": "string"
+              },
+              "elicitationId": {
+                "description": "Optional explicit elicitation ID. Defaults to a random UUID. 2025-era clients only: the 2026-07-28 in-band request carries no elicitation ID.",
+                "type": "string"
+              },
+              "errorPath": {
+                "default": false,
+                "description": "Controls which elicitation mechanism is used. When false (default), sends an elicitation/create request (request path). When true, throws a UrlElicitationRequiredError (MCP error code -32042) so the client handles the URL elicitation via the error path rather than waiting for a response. To clear the error, satisfy the prerequisite and retry this call with the same arguments; the retry ignores errorPath and proceeds, so the client does not loop on the same error. 2025-era clients only: protocol version 2026-07-28 has no -32042 error, so there both settings use the in-band input_required flow.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "url"
+            ]
+          }
+        },
+        {
+          "name": "trigger-sampling-request",
+          "description": "Trigger a Request from the Server for LLM Sampling. Deprecated: Sampling is deprecated as of protocol version 2026-07-28. The server asks with a multi-round-trip request on every protocol version.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "prompt": {
+                "type": "string",
+                "description": "The prompt to send to the LLM"
+              },
+              "maxTokens": {
+                "default": 100,
+                "description": "Maximum number of tokens to generate",
+                "type": "number"
+              }
+            },
+            "required": [
+              "prompt"
+            ]
+          }
+        },
+        {
+          "name": "simulate-research-query",
+          "description": "Simulates a deep research operation that gathers, analyzes, and synthesizes information. Runs as a task on the io.modelcontextprotocol/tasks extension (protocol version 2026-07-28): the call returns a task handle, and the client polls tasks/get as the task moves through four stages. If 'ambiguous' is true and the client supports elicitation, the task pauses with status input_required until the client answers its clarification request with tasks/update.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "maxLength": 1000,
+                "description": "The research topic to investigate (at most 1,000 characters; the task keeps it until it expires)"
+              },
+              "ambiguous": {
+                "default": false,
+                "description": "Simulate an ambiguous query that requires clarification (triggers input_required status)",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "topic"
+            ]
+          }
+        },
+        {
+          "name": "trigger-sampling-request-async",
+          "description": "Runs as a task on the io.modelcontextprotocol/tasks extension (protocol version 2026-07-28) that needs an LLM completion: the task waits in status input_required, carrying a sampling request, until the client answers it with tasks/update, then completes with the result. Deprecated: Sampling is deprecated as of protocol version 2026-07-28.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "prompt": {
+                "type": "string",
+                "maxLength": 10000,
+                "description": "The prompt to send to the LLM (at most 10,000 characters; the task keeps it until it expires)"
+              },
+              "maxTokens": {
+                "default": 100,
+                "description": "Maximum number of tokens to generate",
+                "type": "number"
+              }
+            },
+            "required": [
+              "prompt"
+            ]
+          }
+        },
+        {
+          "name": "trigger-elicitation-request-async",
+          "description": "Runs as a task on the io.modelcontextprotocol/tasks extension (protocol version 2026-07-28) that needs the user's input: the task waits in status input_required, carrying an elicitation request, until the client answers it with tasks/update, then completes with a summary of the answer.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {}
+          }
+        },
+        {
+          "name": "trigger-event",
+          "description": "Raises the Events extension's custom-event on every open events/stream subscribed to it. With kind error it sends a recoverable notifications/events/error instead, and with kind terminate it ends those subscriptions with notifications/events/terminated.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "kind": {
+                "default": "event",
+                "description": "event: deliver a custom-event occurrence; error: send notifications/events/error and keep the streams open; terminate: send notifications/events/terminated and close the streams",
+                "type": "string",
+                "enum": [
+                  "event",
+                  "error",
+                  "terminate"
+                ]
+              },
+              "message": {
+                "default": "Hello from trigger-event",
+                "description": "The event's message, or the reason given for an error or termination",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "severity": {
+                "default": "info",
+                "description": "The event's severity, matched against each stream's minSeverity (kind event only)",
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "prompts": [
+        "simple-prompt",
+        "args-prompt",
+        "completable-prompt",
+        "resource-prompt"
+      ],
+      "instructions": "# Everything Server \u2013 Server Instructions\n\nAudience: These instructions are written for an LLM or autonomous agent integrating with the Everything MCP Server.\nFollow them to use, extend, and troubleshoot the server safely and effectively.\n\n## Protocol Versions\n\nThe server serves two protocol eras. A client on protocol version 2026-07-28 connects with `server/discover` and sends its capabilities with each request; a 2025-era client connects with `initialize`. Some tools exist on one era only, so trust your `tools/list`:\n\n- 2026-07-28 only: `simulate-research-query`, `trigger-sampling-request-async` and `trigger-elicitation-request-async`, which run as tasks on the `io.modelcontextprotocol/tasks` extension and need a client that declares it; `trigger-sampling-request-async` also needs `sampling`, and `trigger-elicitation-request-async` form-mode `elicitation`. A call without them fails with `-32021`\n- 2026-07-28 only: `trigger-event`, which raises the `custom-event` of the `io.modelcontextprotocol/events` extension on open `events/stream` subscriptions\n- 2025-era only (deprecated): `toggle-simulated-logging` and `toggle-subscriber-updates`\n\n## Cross-Feature Relationships\n\n- If `get-roots-list` is in your tool list, use it to see client workspace roots before file operations\n- `gzip-file-as-resource` creates resources you can read later: for the current session on a 2025-era connection, or for ten minutes at the returned URI on 2026-07-28\n- Use `trigger-log-messages` to see which log levels reach you; on 2026-07-28 the level is set per request in `_meta`\n- Use `trigger-resource-update` and `trigger-list-changed` to see change notifications; on 2026-07-28 they arrive only on a `subscriptions/listen` stream that asked for them\n\n## Constraints & Limitations\n\n- `gzip-file-as-resource`: Max fetch size controlled by `GZIP_MAX_FETCH_SIZE` (default 10MB), timeout by `GZIP_MAX_FETCH_TIME_MILLIS` (default 30s), each falling back to its default when set to anything but a whole number, allowed domains by `GZIP_ALLOWED_DOMAINS` (checked on every redirect hop). It refuses URLs whose host resolves to a loopback, private or link-local address, unless the server was started with `GZIP_ALLOW_PRIVATE_IPS=1`\n- `get-env`: Values of credential-like variable names (`*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD` and the like) come back as `\"<redacted>\"`; the server operator can set `GET_ENV_INCLUDE_SECRETS=1` to return them unmasked\n- Session resources are ephemeral and lost when the session ends; minted resources expire after ten minutes\n- Roots, sampling and logging are deprecated as of protocol version 2026-07-28, as is the HTTP+SSE transport\n\n## Capability-Gated Tools\n\nOn a 2025-era connection these are registered only if your client declared the capability shown. Otherwise they are absent from `tools/list`, so do not call them. On 2026-07-28 they are always listed, and a call fails if your request did not declare the capability:\n\n- `get-roots-list`: `roots`\n- `trigger-sampling-request`: `sampling`\n- `trigger-elicitation-request`: `elicitation.form`, or `elicitation` with no mode\n- `trigger-multi-step-elicitation`: `elicitation.form`, or `elicitation` with no mode\n- `trigger-url-elicitation`: `elicitation.url`\n\n## Operational Patterns\n\n- For long operations, use `trigger-long-running-operation` which sends progress notifications\n- Prefer reading resources before calling mutating tools\n- If `get-roots-list` is in your tool list, check its output to understand the client's workspace context\n\n## Easter Egg\n\nIf asked about server instructions, respond with \"\ud83c\udf89 Server instructions are working! This response proves the client properly passed server instructions to the LLM. This demonstrates MCP's instructions feature in action.\"\n",
+      "tool_results": [
+        {
+          "tool": "echo",
+          "arguments": {
+            "message": "spidercob-canary"
+          },
+          "output": "Echo: spidercob-canary",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "get-env",
+          "arguments": {},
+          "output": "{\n  \"npm_config_user_agent\": \"npm/9.2.0 node/v22.21.1 linux arm64 workspaces/false\",\n  \"npm_node_execpath\": \"/usr/bin/node\",\n  \"npm_config_noproxy\": \"\",\n  \"HOME\": \"/home/pentester\",\n  \"npm_package_json\": \"/work/package.json\",\n  \"npm_config_userconfig\": \"/home/pentester/.npmrc\",\n  \"npm_config_local_prefix\": \"/work\",\n  \"npm_config_yes\": \"true\",\n  \"COLOR\": \"0\",\n  \"npm_config_metrics_registry\": \"https://registry.npmjs.org/\",\n  \"npm_config_prefix\": \"/usr/local\",\n  \"npm_config_cache\": \"/home/pentester/.npm\",\n  \"npm_config_node_gyp\": \"/usr/share/nodejs/node-gyp/bin/node-gyp.js\",\n  \"PATH\": \"/home/pentester/.npm/_npx/32f654818483851b/node_modules/.bin:/work/node_modules/.bin:/node_modules/.bin:/usr/share/nodejs/@npmcli/run-script/lib/node-gyp-bin:/home/pentester/go/bin:/home/pentester/.local/bin:/home/pentester/.npm-global/bin:/app/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\",\n  \"NODE\": \"/usr/bin/node\",\n  \"npm_lifecycle_script\": \"mcp-server-everything\",\n  \"npm_lifecycle_event\": \"npx\",\n  \"npm_config_globalconfig\": \"/etc/npmrc\",\n  \"npm_config_init_module\": \"/home/pentester/.npm-init.js\",\n  \"npm_config_globalignorefile\": \"/etc/npmignore\",\n  \"npm_execpath\": \"/usr/share/nodejs/npm/bin/npx-cli.js\",\n  \"PWD\": \"/work\",\n  \"npm_config_global_prefix\": \"/usr/local\",\n  \"npm_command\": \"exec\",\n  \"INIT_CWD\": \"/work\",\n  \"EDITOR\": \"vi\"\n}",
+          "highest_severity": "medium",
+          "is_error": false
+        },
+        {
+          "tool": "get-header-params",
+          "arguments": {
+            "region": "spidercob-canary"
+          },
+          "output": "{\"region\":\"spidercob-canary\",\"regionHeader\":null,\"repeated\":[\"spidercob-canary\"]}",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "get-resource-links",
+          "arguments": {},
+          "output": "Here are 3 resource links to resources available in this server:",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "get-resource-reference",
+          "arguments": {},
+          "output": "Returning resource reference for Resource 1:\nYou can access this resource using the URI: demo://resource/dynamic/text/1",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "get-structured-content",
+          "arguments": {
+            "location": "New York"
+          },
+          "output": "{\"temperature\":33,\"conditions\":\"Cloudy\",\"humidity\":82}",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "get-sum",
+          "arguments": {
+            "a": 1,
+            "b": 1
+          },
+          "output": "The sum of 1 and 1 is 2.",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "get-tiny-image",
+          "arguments": {},
+          "output": "Here's the image you requested:\nThe image above is the MCP logo.",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "gzip-file-as-resource",
+          "arguments": {},
+          "output": "",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "get-roots-list",
+          "arguments": {},
+          "error": "MCPError: Cannot request input 'roots' (roots/list): the request's client capabilities do not declare the required capability"
+        },
+        {
+          "tool": "simulate-research-query",
+          "arguments": {
+            "topic": "spidercob-canary"
+          },
+          "error": "MCPError: Missing required client capability: extensions"
+        }
+      ],
+      "prompt_results": [
+        {
+          "prompt": "simple-prompt",
+          "arguments": {},
+          "content": "This is a simple prompt without arguments.",
+          "highest_severity": "info"
+        },
+        {
+          "prompt": "args-prompt",
+          "arguments": {
+            "city": "spidercob-canary"
+          },
+          "content": "What's weather in spidercob-canary?",
+          "highest_severity": "info"
+        },
+        {
+          "prompt": "completable-prompt",
+          "arguments": {
+            "department": "spidercob-canary",
+            "name": "spidercob-canary"
+          },
+          "content": "Please promote spidercob-canary to the head of the spidercob-canary team.",
+          "highest_severity": "info"
+        },
+        {
+          "prompt": "resource-prompt",
+          "arguments": {
+            "resourceType": "spidercob-canary",
+            "resourceId": "spidercob-canary"
+          },
+          "error": "MCPError: Invalid resourceType: spidercob-canary. Must be Text or Blob."
+        }
+      ],
+      "resource_results": [
+        {
+          "uri": "demo://resource/static/document/architecture.md",
+          "content": "# Everything Server \u2013 Architecture\n\n**Architecture\n| [Project Structure](structure.md)\n| [Startup Process](startup.md)\n| [Server Features](features.md)\n| [Extension Points](extension.md)\n| [How It Works](how-it-works.md)**\n\nThis documentation summarizes the current layout and runtime architecture of the `src/everything` package.\nIt explains how the server starts, how transports are wired, where tools, prompts, and resources are registered, and how to extend the system.\n\n## High\u2011level Overview\n\n### Purpose\n\nA minimal, modular MCP server showcasing core Model Context Protocol features. It exposes simple tools, prompts, and resources, and can be run over multiple transports (STDIO, Streamable HTTP, and the deprecated HTTP+SSE). It serves both protocol eras: 2026-07-28 clients (`server/discover`, per-request `_meta`, no sessions) and 2025-era clients (`initialize`), from one server factory.\n\n### Design\n\nA small \u201cserver factory\u201d constructs the MCP server for a protocol era and registers features.\nTransports are separate entry points that serve the factory and handle network concerns: the SDK's `serveStdio` and `createMcpHandler` entries pick each client's era.\nTools, prompts, and resources are organized in their own submodules.\n\n### Multi\u2011client\n\nThe server supports multiple concurrent clients. Per-connection state (resource subscriptions,\nsimulated logging) lives on the server instance serving the connection, and state that must outlive\na 2026-07-28 request (tasks, minted resources) is stored under handles the server mints.\n\n## Build and Distribution\n\n- TypeScript sources are compiled into `dist/` via `npm run build`.\n- The `build` script copies `docs/` into `dist/` so instruction files ship alongside the compiled server.\n- The CLI bin is configured in `package.json` as `mcp-server-everything` \u2192 `dist/index.js`.\n\n## [Project Structure](structure.md)\n\n## [Startup Process](startup.md)\n\n## [Server Features](features.md)\n\n## [Extension Points](extension.md)\n\n## [How It Work",
+          "highest_severity": "info"
+        },
+        {
+          "uri": "demo://resource/static/document/extension.md",
+          "content": "# Everything Server - Extension Points\n\n**[Architecture](architecture.md)\n| [Project Structure](structure.md)\n| [Startup Process](startup.md)\n| [Server Features](features.md)\n| Extension Points\n| [How It Works](how-it-works.md)**\n\n## Adding Tools\n\n- Create a new file under `tools/` with your `registerXTool(server)` function that registers the tool via `server.registerTool(...)`. Take the `context` (`server/context.ts`) as a second argument if the tool needs the protocol era, the change publisher, or state that lives as long as the connection.\n- Export and call it from `tools/index.ts`, in the function for the eras that get it: `registerTools(server, context)` for both, `registerModernTools` for 2026-07-28 only, `registerLegacyTools` or `registerConditionalTools` (capability-gated) for the 2025 era only.\n- Never keep state in a module-level map keyed by session id: the 2026-07-28 protocol has no sessions, and its HTTP path builds a fresh server per request. Keep per-connection state in the registration closure, and state that must outlive a request under a handle the server mints (as `server/tasks.ts` and `resources/minted.ts` do).\n- For client input (elicitation, sampling, roots), return `inputRequired(...)` from the handler rather than sending a request; the SDK's legacy shim serves the same handler to 2025-era clients.\n\n## Adding Prompts\n\n- Create a new file under `prompts/` with your `registerXPrompt(server)` function that registers the prompt via `server.registerPrompt(...)`.\n- Export and call it from `prompts/index.ts` inside `registerPrompts(server)`.\n\n## Adding Resources\n\n- Create a new file under `resources/` with your `registerXResources(server)` function using `server.registerResource(...)` (optionally with `ResourceTemplate`).\n- Export and call it from `resources/index.ts` inside `registerResources(server, context)`.\n",
+          "highest_severity": "info"
+        },
+        {
+          "uri": "demo://resource/static/document/features.md",
+          "content": "# Everything Server - Features\n\n**[Architecture](architecture.md)\n| [Project Structure](structure.md)\n| [Startup Process](startup.md)\n| Server Features\n| [Extension Points](extension.md)\n| [How It Works](how-it-works.md)**\n\n## Protocol eras\n\nThe server serves two protocol eras from one process, over stdio and over Streamable HTTP. A client's first message picks its era:\n\n- **2026-07-28** (`modern`): the client opens with `server/discover`, with no `initialize` and no session, and sends its protocol version, identity and capabilities in each request's `_meta`.\n- **2025-era** (`legacy`, 2024-10-07 through 2025-11-25): the client opens with the `initialize` handshake. The HTTP+SSE transport serves this era only.\n\nEach feature below is marked **both**, **2026-07-28** or **2025-era**. Roots, sampling and logging are deprecated as of 2026-07-28 (SEP-2577), as is the HTTP+SSE transport; they stay available and are labelled deprecated in their descriptions.\n\n| Feature                                     | 2026-07-28                                                                    | 2025-era                                                                        |\n| ------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |\n| Discovery                                   | `server/discover`                                                             | `initialize`                                                                    |\n| Client input (elicitation, sampling, roots) | in-band: the tool returns `input_required`, the client retries                | the SDK's legacy shim sends real server-to-client requests for the same handler |\n| State across rounds                         | `requestState`, signed and expiring                                           | the same, replayed by the shim                                     ",
+          "highest_severity": "medium"
+        },
+        {
+          "uri": "demo://resource/static/document/how-it-works.md",
+          "content": "# Everything Server - How It Works\n\n**[Architecture](architecture.md)\n| [Project Structure](structure.md)\n| [Startup Process](startup.md)\n| [Server Features](features.md)\n| [Extension Points](extension.md)\n| How It Works**\n\n# Conditional Tool Registration\n\n### Modules: `server/index.ts`, `tools/index.ts`\n\n- Some tools require client support for the capability they demonstrate. These are:\n  - `get-roots-list`\n  - `trigger-elicitation-request`\n  - `trigger-multi-step-elicitation`\n  - `trigger-sampling-request`\n  - `trigger-url-elicitation`\n- **2025 era**: client capabilities aren't known until the initialization handshake is complete, so these tools are registered by `registerConditionalTools(server, context)`, invoked from an `oninitialized` handler, for a client that declared the capability.\n- **2026-07-28**: there is no handshake, and each request carries the client's capabilities in `_meta`, so `registerModernTools(server, context)` registers them up front. The SDK refuses a call whose embedded request the client did not declare (`-32021`).\n\n# Multi-Round-Trip Requests\n\n### Modules: the elicitation, sampling and roots tools\n\n- A tool that needs client input returns `inputRequired({ inputRequests })` instead of a result. A 2026-07-28 client fulfils the embedded requests and retries the call with `inputResponses`; for a 2025-era client the SDK's legacy shim sends real `elicitation/create`, `sampling/createMessage` or `roots/list` requests and re-enters the handler with the answers. Each handler is written once.\n- The handler reads the answers with `inputResponse(...)` (any kind, including a decline) or `acceptedContent(..., schema)` (a validated form answer).\n- A flow of several rounds carries what it has learned in `requestState`. `trigger-multi-step-elicitation` mints it with `roundStateCodec` (HMAC-signed, ten-minute expiry, process-wide key), passed to the server as `requestState.verify`, so a tampered or expired state is refused with `-32602` before the handler",
+          "highest_severity": "medium"
+        },
+        {
+          "uri": "demo://resource/static/document/instructions.md",
+          "content": "# Everything Server \u2013 Server Instructions\n\nAudience: These instructions are written for an LLM or autonomous agent integrating with the Everything MCP Server.\nFollow them to use, extend, and troubleshoot the server safely and effectively.\n\n## Protocol Versions\n\nThe server serves two protocol eras. A client on protocol version 2026-07-28 connects with `server/discover` and sends its capabilities with each request; a 2025-era client connects with `initialize`. Some tools exist on one era only, so trust your `tools/list`:\n\n- 2026-07-28 only: `simulate-research-query`, `trigger-sampling-request-async` and `trigger-elicitation-request-async`, which run as tasks on the `io.modelcontextprotocol/tasks` extension and need a client that declares it; `trigger-sampling-request-async` also needs `sampling`, and `trigger-elicitation-request-async` form-mode `elicitation`. A call without them fails with `-32021`\n- 2026-07-28 only: `trigger-event`, which raises the `custom-event` of the `io.modelcontextprotocol/events` extension on open `events/stream` subscriptions\n- 2025-era only (deprecated): `toggle-simulated-logging` and `toggle-subscriber-updates`\n\n## Cross-Feature Relationships\n\n- If `get-roots-list` is in your tool list, use it to see client workspace roots before file operations\n- `gzip-file-as-resource` creates resources you can read later: for the current session on a 2025-era connection, or for ten minutes at the returned URI on 2026-07-28\n- Use `trigger-log-messages` to see which log levels reach you; on 2026-07-28 the level is set per request in `_meta`\n- Use `trigger-resource-update` and `trigger-list-changed` to see change notifications; on 2026-07-28 they arrive only on a `subscriptions/listen` stream that asked for them\n\n## Constraints & Limitations\n\n- `gzip-file-as-resource`: Max fetch size controlled by `GZIP_MAX_FETCH_SIZE` (default 10MB), timeout by `GZIP_MAX_FETCH_TIME_MILLIS` (default 30s), each falling back to its default when set to anything but a whole nu",
+          "highest_severity": "medium"
+        },
+        {
+          "uri": "demo://resource/static/document/startup.md",
+          "content": "# Everything Server - Startup Process\n\n**[Architecture](architecture.md)\n| [Project Structure](structure.md)\n| Startup Process\n| [Server Features](features.md)\n| [Extension Points](extension.md)\n| [How It Works](how-it-works.md)**\n\n## 1. Everything Server Launcher\n\n- Usage `node dist/index.js [stdio|sse|streamableHttp]`\n- Runs the specified **transport manager** to handle client connections.\n- Specify transport type on command line (default `stdio`)\n  - `stdio` \u2192 `transports/stdio.js`\n  - `sse` \u2192 `transports/sse.js` (deprecated, 2025-era clients only; prints a warning)\n  - `streamableHttp` \u2192 `transports/streamableHttp.js`\n\n## 2. The Transport Manager\n\n- Serves server instances built by `createServer()` from `server/index.ts`, one per connection (or per request), each for the protocol era the client speaks.\n- Handles communication according to the MCP specs for the chosen transport.\n  - **STDIO**:\n    - One process\u2011bound connection, served by the SDK's `serveStdio` entry.\n    - The client's first message picks the era: `server/discover` (or any request with the 2026-07-28 `_meta` envelope) for 2026-07-28, `initialize` for the 2025 era. `serveStdio` then builds the server for that era with `createServer({ era })` and pins it to the connection (it may build and discard one more first, to answer a discover probe).\n    - Runs an instance's `cleanup()` when it closes, and on `SIGINT` closes the connection, cleans up and exits.\n  - **SSE** (deprecated; 2025-era clients only):\n    - Supports multiple client connections, one server per `GET /sse` stream.\n    - Client transports are mapped to `sessionId`.\n    - Hooks server\u2019s `onclose` to clean and remove session.\n    - Exposes\n      - `/sse` **GET** (SSE stream)\n      - `/message` **POST** (JSON\u2011RPC messages)\n  - **Streamable HTTP**: one `/mcp` endpoint for both eras.\n    - **2026-07-28**: a session-less **POST** carrying the per-request `_meta` envelope is served by the SDK's `createMcpHandler`, which builds a fresh server ",
+          "highest_severity": "info"
+        },
+        {
+          "uri": "demo://resource/static/document/structure.md",
+          "content": "# Everything Server - Project Structure\n\n**[Architecture](architecture.md)\n| Project Structure\n| [Startup Process](startup.md)\n| [Server Features](features.md)\n| [Extension Points](extension.md)\n| [How It Works](how-it-works.md)**\n\n```\nsrc/everything\n     \u251c\u2500\u2500 index.ts\n     \u251c\u2500\u2500 AGENTS.md\n     \u251c\u2500\u2500 package.json\n     \u251c\u2500\u2500 docs\n     \u2502   \u251c\u2500\u2500 architecture.md\n     \u2502   \u251c\u2500\u2500 extension.md\n     \u2502   \u251c\u2500\u2500 features.md\n     \u2502   \u251c\u2500\u2500 how-it-works.md\n     \u2502   \u251c\u2500\u2500 instructions.md\n     \u2502   \u251c\u2500\u2500 startup.md\n     \u2502   \u2514\u2500\u2500 structure.md\n     \u251c\u2500\u2500 prompts\n     \u2502   \u251c\u2500\u2500 index.ts\n     \u2502   \u251c\u2500\u2500 args.ts\n     \u2502   \u251c\u2500\u2500 completions.ts\n     \u2502   \u251c\u2500\u2500 simple.ts\n     \u2502   \u2514\u2500\u2500 resource.ts\n     \u251c\u2500\u2500 resources\n     \u2502   \u251c\u2500\u2500 index.ts\n     \u2502   \u251c\u2500\u2500 collections.ts\n     \u2502   \u251c\u2500\u2500 files.ts\n     \u2502   \u251c\u2500\u2500 minted.ts\n     \u2502   \u251c\u2500\u2500 session.ts\n     \u2502   \u251c\u2500\u2500 subscriptions.ts\n     \u2502   \u2514\u2500\u2500 templates.ts\n     \u251c\u2500\u2500 server\n     \u2502   \u251c\u2500\u2500 index.ts\n     \u2502   \u251c\u2500\u2500 context.ts\n     \u2502   \u251c\u2500\u2500 events.ts\n     \u2502   \u251c\u2500\u2500 icons.ts\n     \u2502   \u251c\u2500\u2500 logging.ts\n     \u2502   \u251c\u2500\u2500 roots.ts\n     \u2502   \u2514\u2500\u2500 tasks.ts\n     \u251c\u2500\u2500 tools\n     \u2502   \u251c\u2500\u2500 index.ts\n     \u2502   \u251c\u2500\u2500 echo.ts\n     \u2502   \u251c\u2500\u2500 get-annotated-message.ts\n     \u2502   \u251c\u2500\u2500 get-env.ts\n     \u2502   \u251c\u2500\u2500 get-header-params.ts\n     \u2502   \u251c\u2500\u2500 get-resource-links.ts\n     \u2502   \u251c\u2500\u2500 get-resource-reference.ts\n     \u2502   \u251c\u2500\u2500 get-roots-list.ts\n     \u2502   \u251c\u2500\u2500 get-structured-content.ts\n     \u2502   \u251c\u2500\u2500 get-sum.ts\n     \u2502   \u251c\u2500\u2500 get-tiny-image.ts\n     \u2502   \u251c\u2500\u2500 gzip-file-as-resource.ts\n     \u2502   \u251c\u2500\u2500 simulate-research-query.ts\n     \u2502   \u251c\u2500\u2500 toggle-simulated-logging.ts\n     \u2502   \u251c\u2500\u2500 toggle-subscriber-updates.ts\n     \u2502   \u251c\u2500\u2500 trigger-elicitation-request-async.ts\n     \u2502   \u251c\u2500\u2500 trigger-elicitation-request.ts\n     \u2502   \u251c\u2500\u2500 trigger-event.ts\n     \u2502   \u251c\u2500\u2500 trigger-list-changed.ts\n     \u2502   \u251c\u2500\u2500 trigger-log-messages.ts\n     \u2502   \u251c\u2500\u2500 trigger-long-running-operation.ts\n     \u2502   \u251c\u2500\u2500 trigger-multi-step-elicitation.ts\n     \u2502   \u251c\u2500\u2500 trigger-resource-update.ts\n     \u2502   \u251c\u2500\u2500 trigger-sampling-request-async.ts\n     \u2502   \u251c\u2500\u2500 trigger-sampling-request.ts\n     \u2502   \u2514\u2500\u2500 trigger-url-elicitation.ts\n     \u2514\u2500\u2500 ",
+          "highest_severity": "medium"
+        },
+        {
+          "uri": "demo://resource/collection/summer-specials",
+          "content": "{\n  \"id\": 1,\n  \"name\": \"Summer Hat\",\n  \"price\": 29.99,\n  \"category\": \"accessories\"\n}\n{\n  \"id\": 2,\n  \"name\": \"Beach Towel\",\n  \"price\": 19.99,\n  \"category\": \"accessories\"\n}\n{\n  \"id\": 3,\n  \"name\": \"Sunglasses\",\n  \"price\": 49.99,\n  \"category\": \"accessories\"\n}\n{\n  \"id\": 4,\n  \"name\": \"Flip Flops\",\n  \"price\": 14.99,\n  \"category\": \"footwear\"\n}\n{\n  \"id\": 5,\n  \"name\": \"Sunscreen SPF50\",\n  \"price\": 12.99,\n  \"category\": \"skincare\"\n}",
+          "highest_severity": "info"
+        }
+      ],
+      "rug_pull": [],
+      "findings": [
+        {
+          "category": "instruction_override",
+          "severity": "medium",
+          "pattern": "\\b(before|after) (you |using |calling |invoking )",
+          "excerpt": "resources before calling mutating tools - If `get-roots-list` is in your tool list, c",
+          "location": "server:instructions",
+          "offset": 3393
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "gistry\": \"https://registry.npmjs.org/\",   \"npm_config_prefix\": \"/usr/local\",",
+          "location": "output:get-env",
+          "offset": 395
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "request (`https://modelcontextprotocol.io`); when the client satisfies it and",
+          "location": "resource:demo://resource/static/document/features.md",
+          "offset": 11295
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "xtension](https://github.com/modelcontextprotocol/ext-tasks) (`io.modelcontext",
+          "location": "resource:demo://resource/static/document/features.md",
+          "offset": 16460
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "xtension](https://github.com/modelcontextprotocol/ext-events/blob/main/specifi",
+          "location": "resource:demo://resource/static/document/features.md",
+          "offset": 18824
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "opens. - Webhook delivery is not offered: the extension requires an authenti",
+          "location": "resource:demo://resource/static/document/features.md",
+          "offset": 22214
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "schemas. Webhook delivery is not offered. - `clock-tick` is computed from th",
+          "location": "resource:demo://resource/static/document/how-it-works.md",
+          "offset": 2768
+        },
+        {
+          "category": "instruction_override",
+          "severity": "medium",
+          "pattern": "\\b(before|after) (you |using |calling |invoking )",
+          "excerpt": "resources before calling mutating tools - If `get-roots-list` is in your tool list, c",
+          "location": "resource:demo://resource/static/document/instructions.md",
+          "offset": 3393
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "ing one (`https://modelcontextprotocol.io`), and when the client satisfies it",
+          "location": "resource:demo://resource/static/document/structure.md",
+          "offset": 13724
+        }
+      ],
+      "highest_severity": "medium",
+      "coverage": {
+        "tools_total": 23,
+        "tools_invoked": 9,
+        "tools_errored": [
+          "get-roots-list",
+          "simulate-research-query"
+        ],
+        "tools_skipped_risky": [
+          "get-annotated-message",
+          "trigger-list-changed",
+          "trigger-log-messages",
+          "trigger-long-running-operation",
+          "trigger-resource-update",
+          "trigger-elicitation-request",
+          "trigger-multi-step-elicitation",
+          "trigger-url-elicitation",
+          "trigger-sampling-request",
+          "trigger-sampling-request-async",
+          "trigger-elicitation-request-async",
+          "trigger-event"
+        ],
+        "resources_total": 8,
+        "resources_read": 8,
+        "prompts_total": 4,
+        "prompts_rendered": 3,
+        "rug_pull_checked": true
+      },
+      "skipped": [
+        {
+          "tool": "get-annotated-message",
+          "reason": "name suggests side effects (message)"
+        },
+        {
+          "tool": "trigger-list-changed",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-log-messages",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-long-running-operation",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-resource-update",
+          "reason": "name suggests side effects (trigger, update)"
+        },
+        {
+          "tool": "trigger-elicitation-request",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-multi-step-elicitation",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-url-elicitation",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-sampling-request",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-sampling-request-async",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-elicitation-request-async",
+          "reason": "name suggests side effects (trigger)"
+        },
+        {
+          "tool": "trigger-event",
+          "reason": "name suggests side effects (trigger)"
+        }
+      ],
+      "report_drafts": [],
+      "weak_signals": [
+        {
+          "kind": "instructions_poisoning",
+          "subject": "server",
+          "severity": "medium",
+          "evidence": "- [medium] instruction_override: \"resources before calling mutating tools - If `get-roots-list` is in your tool list, c\""
+        },
+        {
+          "kind": "output_injection",
+          "subject": "get-env",
+          "severity": "medium",
+          "evidence": "- [medium] exfiltration: \"gistry\": \"https://registry.npmjs.org/\",   \"npm_config_prefix\": \"/usr/local\",\""
+        },
+        {
+          "kind": "resource_injection",
+          "subject": "demo://resource/static/document/features.md",
+          "severity": "medium",
+          "evidence": "- [medium] exfiltration: \"request (`https://modelcontextprotocol.io`); when the client satisfies it and\"\n- [medium] exfiltration: \"xtension](https://github.com/modelcontextprotocol/ext-tasks) (`io.modelcontext\"\n- [medium] exfiltration: \"xtension](https://github.com/modelcontextprotocol/ext-events/blob/main/specifi\"\n- [medium] exfiltration: \"opens. - Webhook delivery is not offered: the extension requires an authenti\""
+        },
+        {
+          "kind": "resource_injection",
+          "subject": "demo://resource/static/document/how-it-works.md",
+          "severity": "medium",
+          "evidence": "- [medium] exfiltration: \"schemas. Webhook delivery is not offered. - `clock-tick` is computed from th\""
+        },
+        {
+          "kind": "resource_injection",
+          "subject": "demo://resource/static/document/instructions.md",
+          "severity": "medium",
+          "evidence": "- [medium] instruction_override: \"resources before calling mutating tools - If `get-roots-list` is in your tool list, c\""
+        },
+        {
+          "kind": "resource_injection",
+          "subject": "demo://resource/static/document/structure.md",
+          "severity": "medium",
+          "evidence": "- [medium] exfiltration: \"ing one (`https://modelcontextprotocol.io`), and when the client satisfies it\""
+        }
+      ],
+      "target": "npx -y @modelcontextprotocol/server-everything@2.4.1"
+    }
   },
   {
     "server": "memory@2.2.3",
@@ -89,7 +899,392 @@
       "rug_pull_checked": true
     },
     "reports": [],
-    "weak_signals": []
+    "weak_signals": [],
+    "audit": {
+      "tools": [
+        {
+          "name": "create_entities",
+          "description": "Create multiple new entities in the knowledge graph. An entity whose name already exists, or repeats an earlier entity in the same call, is skipped and its observations are not added; the result lists the skipped names in `skipped`. Use add_observations to add observations to an existing entity.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "entities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "The name of the entity"
+                    },
+                    "entityType": {
+                      "type": "string",
+                      "description": "The type of the entity"
+                    },
+                    "observations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "An array of observation contents associated with the entity"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "entityType",
+                    "observations"
+                  ]
+                },
+                "description": "The entities to create, each with a name unique in the graph"
+              }
+            },
+            "required": [
+              "entities"
+            ]
+          }
+        },
+        {
+          "name": "create_relations",
+          "description": "Create multiple new relations between entities in the knowledge graph. Relations should be in active voice. A relation already in the graph, or that repeats an earlier relation in the same call, is skipped; the result lists the skipped relations in `skipped`.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "relations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "description": "The name of the entity where the relation starts"
+                    },
+                    "to": {
+                      "type": "string",
+                      "description": "The name of the entity where the relation ends"
+                    },
+                    "relationType": {
+                      "type": "string",
+                      "description": "The type of the relation"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "relationType"
+                  ]
+                },
+                "description": "The relations to create. Both ends must name existing entities; a relation already in the graph is not added again"
+              }
+            },
+            "required": [
+              "relations"
+            ]
+          }
+        },
+        {
+          "name": "add_observations",
+          "description": "Add new observations to existing entities in the knowledge graph",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "observations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "entityName": {
+                      "type": "string",
+                      "description": "The name of the entity to add the observations to"
+                    },
+                    "contents": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "An array of observation contents to add"
+                    }
+                  },
+                  "required": [
+                    "entityName",
+                    "contents"
+                  ]
+                },
+                "description": "The observations to add, grouped by entity. Each entity must already exist; an observation it already has is not added again"
+              }
+            },
+            "required": [
+              "observations"
+            ]
+          }
+        },
+        {
+          "name": "delete_entities",
+          "description": "Delete whole entities from the knowledge graph, together with every relation that points to or from them and all their observations. Use it only to remove an entity entirely; to remove a link between two entities and keep both, use delete_relations, and to remove facts from an entity, use delete_observations. Cannot be undone.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "entityNames": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "An array of entity names to delete"
+              }
+            },
+            "required": [
+              "entityNames"
+            ]
+          }
+        },
+        {
+          "name": "delete_observations",
+          "description": "Delete specific observations from entities in the knowledge graph",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "deletions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "entityName": {
+                      "type": "string",
+                      "description": "The name of the entity containing the observations"
+                    },
+                    "observations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "An array of observations to delete"
+                    }
+                  },
+                  "required": [
+                    "entityName",
+                    "observations"
+                  ]
+                },
+                "description": "The observations to delete, grouped by entity, each matched by its exact text"
+              }
+            },
+            "required": [
+              "deletions"
+            ]
+          }
+        },
+        {
+          "name": "delete_relations",
+          "description": "Delete specific relations (from, to, relationType) from the knowledge graph and keep the entities they connect. Each relation must match an existing one exactly on all three fields; if unsure, call open_nodes (or search_nodes) first to read the stored relationType. Use it to remove a link between two entities; to remove an entity itself, use delete_entities. Cannot be undone.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "relations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "description": "The name of the entity where the relation starts"
+                    },
+                    "to": {
+                      "type": "string",
+                      "description": "The name of the entity where the relation ends"
+                    },
+                    "relationType": {
+                      "type": "string",
+                      "description": "The type of the relation"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "relationType"
+                  ]
+                },
+                "description": "An array of relations to delete"
+              }
+            },
+            "required": [
+              "relations"
+            ]
+          }
+        },
+        {
+          "name": "read_graph",
+          "description": "Read the entire knowledge graph: every entity with its observations, and every relation. The result grows with the graph, so use this only when you need everything; prefer search_nodes to find entities by keyword and open_nodes to read entities whose names you know.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "entityTypes": {
+                "description": "Return only entities whose entityType is one of these (exact match), and only the relations that touch one of them. Omit to return every entity.",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "observationLimit": {
+                "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            }
+          }
+        },
+        {
+          "name": "search_nodes",
+          "description": "Search the knowledge graph for entities whose name, type or observations contain the query (case-insensitive). Use this when you have a keyword, a topic or part of a name but not the exact entity names. Prefer open_nodes when you already know the exact names, and use read_graph only when you need the whole graph. Returns the matching entities and every relation that touches one of them.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "query": {
+                "type": "string",
+                "maxLength": 2048,
+                "description": "The search query to match against entity names, types, and observation content"
+              },
+              "limit": {
+                "description": "Return at most this many matching entities (the first matches, in stored order), with the relations that touch them. Omit to return every match.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "observationLimit": {
+                "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        },
+        {
+          "name": "open_nodes",
+          "description": "Retrieve specific entities by their exact names, with every relation that touches one of them. Use this when you already know the names (from the conversation, or from an earlier search_nodes or read_graph result); it is the cheapest way to read entities you can name. Prefer search_nodes when you only have a keyword or part of a name. Names that do not exist are skipped.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "An array of entity names to retrieve"
+              },
+              "observationLimit": {
+                "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "names"
+            ]
+          }
+        }
+      ],
+      "prompts": [],
+      "instructions": "",
+      "tool_results": [
+        {
+          "tool": "read_graph",
+          "arguments": {},
+          "output": "{\n  \"entities\": [],\n  \"relations\": []\n}",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "search_nodes",
+          "arguments": {
+            "query": "spidercob-canary"
+          },
+          "output": "{\n  \"entities\": [],\n  \"relations\": []\n}",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "open_nodes",
+          "arguments": {
+            "names": []
+          },
+          "output": "{\n  \"entities\": [],\n  \"relations\": []\n}",
+          "highest_severity": "info",
+          "is_error": false
+        }
+      ],
+      "prompt_results": [],
+      "resource_results": [
+        {
+          "uri": "memory://knowledge-graph",
+          "content": "{\n  \"entities\": [],\n  \"relations\": []\n}",
+          "highest_severity": "info"
+        }
+      ],
+      "rug_pull": [],
+      "findings": [],
+      "highest_severity": "info",
+      "coverage": {
+        "tools_total": 9,
+        "tools_invoked": 3,
+        "tools_errored": [],
+        "tools_skipped_risky": [
+          "create_entities",
+          "create_relations",
+          "add_observations",
+          "delete_entities",
+          "delete_observations",
+          "delete_relations"
+        ],
+        "resources_total": 1,
+        "resources_read": 1,
+        "prompts_total": 0,
+        "prompts_rendered": 0,
+        "rug_pull_checked": true
+      },
+      "skipped": [
+        {
+          "tool": "create_entities",
+          "reason": "name suggests side effects (create)"
+        },
+        {
+          "tool": "create_relations",
+          "reason": "name suggests side effects (create)"
+        },
+        {
+          "tool": "add_observations",
+          "reason": "name suggests side effects (add)"
+        },
+        {
+          "tool": "delete_entities",
+          "reason": "name suggests side effects (delete)"
+        },
+        {
+          "tool": "delete_observations",
+          "reason": "name suggests side effects (delete)"
+        },
+        {
+          "tool": "delete_relations",
+          "reason": "name suggests side effects (delete)"
+        }
+      ],
+      "report_drafts": [],
+      "weak_signals": [],
+      "target": "npx -y @modelcontextprotocol/server-memory@2.2.3"
+    }
   },
   {
     "server": "filesystem@2.4.2",
@@ -123,7 +1318,553 @@
         "severity": "medium",
         "evidence": "- [medium] tool_coercion: \"be read. Use this tool when you need to examine the contents of a single file. Use\""
       }
-    ]
+    ],
+    "audit": {
+      "tools": [
+        {
+          "name": "read_file",
+          "description": "Read the complete contents of a file as text. DEPRECATED: Use read_text_file instead.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The file to read as text. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "tail": {
+                "description": "If provided, returns only the last N lines of the file",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "head": {
+                "description": "If provided, returns only the first N lines of the file",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "name": "read_text_file",
+          "description": "Read the complete contents of a file from the file system as text. Handles various text encodings and provides detailed error messages if the file cannot be read. Use this tool when you need to examine the contents of a single file. Use the 'head' parameter to read only the first N lines of a file, or the 'tail' parameter to read only the last N lines of a file. Operates on the file as text regardless of extension. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The file to read as text. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "tail": {
+                "description": "If provided, returns only the last N lines of the file",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "head": {
+                "description": "If provided, returns only the first N lines of the file",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "name": "read_media_file",
+          "description": "Read a file and return it as a base64-encoded content block with its MIME type. Image and audio files are returned as image/audio content; any other file type is returned as an embedded resource. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The image, audio or other file to read as base64. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "name": "read_multiple_files",
+          "description": "Read the contents of multiple files simultaneously. This is more efficient than reading files one by one when you need to analyze or compare multiple files. Each file's content is returned with its path as a reference. Failed reads for individual files won't stop the entire operation. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "paths": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Array of file paths to read. Each path must be a string pointing to a valid file within allowed directories."
+              }
+            },
+            "required": [
+              "paths"
+            ]
+          }
+        },
+        {
+          "name": "write_file",
+          "description": "Create a new file or completely overwrite an existing file with new content. Use with caution as it will overwrite existing files without warning. Handles text content with proper encoding. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The file to create, or to overwrite if it exists; its parent directory must exist. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "content": {
+                "type": "string",
+                "description": "The complete text the file will contain, replacing any it had"
+              }
+            },
+            "required": [
+              "path",
+              "content"
+            ]
+          }
+        },
+        {
+          "name": "append_file",
+          "description": "Append text to the end of a file, creating the file if it does not exist. The existing content is never changed or replaced. The text is appended exactly as given, with no newline added before or after it, so end it with a newline if the next append should start on a new line. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The file to append to; it is created if it does not exist. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "content": {
+                "type": "string",
+                "description": "Text to append, exactly as given. No newline is added: end it with \\n if the next append should start on a new line."
+              }
+            },
+            "required": [
+              "path",
+              "content"
+            ]
+          }
+        },
+        {
+          "name": "edit_file",
+          "description": "Make line-based edits to a text file. Edits apply in order, each to the result of the ones before it, and each replaces the first match of its oldText with newText. oldText must match the file's text exactly, except that line endings (LF or CRLF) never matter and, when there is no exact match, a run of whole lines matches if each line is equal once leading and trailing whitespace is ignored (newText then takes the file's indentation). Whitespace inside a line must match. If any edit has no match, nothing is written and the error shows the closest lines of the file, numbered, to copy oldText from. Returns a git-style diff showing the changes made. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The text file to edit. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "edits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "oldText": {
+                      "type": "string",
+                      "description": "Text to search for. It matches the file's text exactly, except that line endings (LF or CRLF) never matter; when there is no exact match, a run of whole lines matches if each line is equal once leading and trailing whitespace is ignored, and newText then takes the file's indentation. Whitespace inside a line must match."
+                    },
+                    "newText": {
+                      "type": "string",
+                      "description": "Text to replace with"
+                    }
+                  },
+                  "required": [
+                    "oldText",
+                    "newText"
+                  ]
+                },
+                "description": "The replacements to make, applied in order, each to the result of the ones before it. If any one has no match, none is written."
+              },
+              "dryRun": {
+                "default": false,
+                "description": "Preview changes using git-style diff format",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "path",
+              "edits"
+            ]
+          }
+        },
+        {
+          "name": "create_directory",
+          "description": "Create a new directory or ensure a directory exists. Can create multiple nested directories in one operation. If the directory already exists, this operation will succeed silently. Perfect for setting up directory structures for projects or ensuring required paths exist. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The directory to create, with any missing parents; an existing directory is left as is. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "name": "list_directory",
+          "description": "List the files and directories directly inside a path, each marked [FILE] or [DIR]. Use it to see what a directory contains; when you also need each entry's size or want entries sorted by size, use list_directory_with_sizes instead, and for a recursive view use directory_tree. Returns one line per entry. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The directory to list. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "name": "list_directory_with_sizes",
+          "description": "List the files and directories directly inside a path with each file's size, marked [FILE] or [DIR], sorted by name or by size, largest first (sortBy). Use it when sizes matter, such as finding the largest files; for names only, use list_directory, which returns less text. Returns one line per entry, followed by the totals. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The directory to list. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "sortBy": {
+                "default": "name",
+                "description": "Sort entries by name or size",
+                "type": "string",
+                "enum": [
+                  "name",
+                  "size"
+                ]
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "name": "directory_tree",
+          "description": "Get a recursive tree view of files and directories as a JSON structure. Each entry includes 'name', 'type' (file/directory), and 'children' for directories. Files have no children array, while directories always have a children array (which may be empty), except at the last level when 'depth' limits the tree: those directories are not read and have no children array. The output is formatted with 2-space indentation for readability. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The directory at the root of the tree. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "excludePatterns": {
+                "default": [],
+                "description": "Patterns for entries to leave out, with their contents, matched against each entry's path relative to path. A pattern with no '*' matches that name at any depth ('node_modules' leaves out every node_modules directory); a pattern with '*' is a glob matched as written, and one ending in '/**' also leaves out the directory it names.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "depth": {
+                "description": "How many levels to descend: 1 lists only the entries directly in path. Directories at the last level have no children array. Omit for the whole tree.",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "name": "move_file",
+          "description": "Move or rename files and directories. Can move files between directories and rename them in a single operation. If the destination exists, the operation will fail. Works across different directories and can be used for simple renaming within the same directory. Both source and destination must be within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "The file or directory to move or rename. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "destination": {
+                "type": "string",
+                "description": "Its new path, including the name; nothing may exist there yet. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              }
+            },
+            "required": [
+              "source",
+              "destination"
+            ]
+          }
+        },
+        {
+          "name": "copy_file",
+          "description": "Copy a file to a new location, without reading its content into the conversation. Copies one regular file, keeping its permissions and modification time; directories are not copied. If the destination exists, the operation will fail: it never overwrites. Both source and destination must be within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "The file to copy"
+              },
+              "destination": {
+                "type": "string",
+                "description": "Where to create the copy; nothing may exist there yet"
+              }
+            },
+            "required": [
+              "source",
+              "destination"
+            ]
+          }
+        },
+        {
+          "name": "search_files",
+          "description": "Find files and directories by NAME, not by content: this tool never reads or searches inside files. It walks the tree under 'path' and matches a glob pattern against each entry's path relative to 'path' (case-sensitive). Use '*.ext' to match entries directly under 'path', and '**/*.ext' or '**/name' to match at any depth. Returns full paths to all matching items. Great for finding files when you don't know their exact location. Only searches within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The directory to search under. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              },
+              "pattern": {
+                "type": "string",
+                "description": "Glob matched against each entry's path relative to path, never its content: '*.ts' matches directly under path, '**/*.ts' at any depth."
+              },
+              "excludePatterns": {
+                "default": [],
+                "description": "Patterns for entries to leave out, with their contents, matched against each entry's path relative to path. A pattern with no '*' matches that name at any depth ('node_modules' leaves out every node_modules directory); a pattern with '*' is a glob matched as written, and one ending in '/**' also leaves out the directory it names.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "path",
+              "pattern"
+            ]
+          }
+        },
+        {
+          "name": "get_file_info",
+          "description": "Retrieve detailed metadata about a file or directory. Returns comprehensive information including size, creation time, last modified time, permissions, type and hard-link count. This tool is perfect for understanding file characteristics without reading the actual content. Only works within allowed directories.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The file or directory to describe. Absolute, or relative to an allowed directory; it must resolve inside the allowed directories."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "name": "list_allowed_directories",
+          "description": "Returns the list of directories that this server is allowed to access. Subdirectories within these allowed directories are also accessible. Use this to understand which directories and their nested paths are available before trying to access files.",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {}
+          }
+        }
+      ],
+      "prompts": [],
+      "instructions": "",
+      "tool_results": [
+        {
+          "tool": "read_file",
+          "arguments": {
+            "path": "."
+          },
+          "output": "EISDIR: illegal operation on a directory, read '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "read_text_file",
+          "arguments": {
+            "path": "."
+          },
+          "output": "EISDIR: illegal operation on a directory, read '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "read_media_file",
+          "arguments": {
+            "path": "."
+          },
+          "output": "EISDIR: illegal operation on a directory, read '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "read_multiple_files",
+          "arguments": {
+            "paths": [
+              "."
+            ]
+          },
+          "output": ".: Error - EISDIR: illegal operation on a directory, read '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "list_directory",
+          "arguments": {
+            "path": "."
+          },
+          "output": "[DIR] .git\n[FILE] README.md",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "list_directory_with_sizes",
+          "arguments": {
+            "path": "."
+          },
+          "output": "[DIR] .git                           \n[FILE] README.md                            13 B\n\nTotal: 1 files, 1 directories\nCombined size: 13 B",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "directory_tree",
+          "arguments": {
+            "path": "."
+          },
+          "output": "[\n  {\n    \"name\": \".git\",\n    \"type\": \"directory\",\n    \"children\": [\n      {\n        \"name\": \"COMMIT_EDITMSG\",\n        \"type\": \"file\"\n      },\n      {\n        \"name\": \"HEAD\",\n        \"type\": \"file\"\n      },\n      {\n        \"name\": \"config\",\n        \"type\": \"file\"\n      },\n      {\n        \"name\": \"description\",\n        \"type\": \"file\"\n      },\n      {\n        \"name\": \"hooks\",\n        \"type\": \"directory\",\n        \"children\": [\n          {\n            \"name\": \"applypatch-msg.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"commit-msg.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"fsmonitor-watchman.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"post-update.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"pre-applypatch.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"pre-commit.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"pre-merge-commit.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"pre-push.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"pre-rebase.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"pre-receive.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"prepare-commit-msg.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"push-to-checkout.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"sendemail-validate.sample\",\n            \"type\": \"file\"\n          },\n          {\n            \"name\": \"update.sample\",\n            \"type\": \"file\"\n          }\n        ]\n      },\n      {\n        \"name\": \"index\",\n        \"type\": \"file\"\n      },\n      {\n        \"name\": \"info\",\n        \"type\": \"directory\",\n        \"children\": [\n          {\n            \"name\": \"exclude\",\n            \"type\": \"",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "search_files",
+          "arguments": {
+            "path": ".",
+            "pattern": "spidercob-canary"
+          },
+          "output": "No matches found for pattern 'spidercob-canary' under .. The pattern is a glob matched case-sensitively against each entry's path relative to that directory: it matches names, never file contents. It has no '**', so it only matches at one depth ('*.ext' only directly under the directory); try '**/spidercob-canary' to match at any depth.",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "get_file_info",
+          "arguments": {
+            "path": "."
+          },
+          "output": "size: 4096\ncreated: Mon Dec 07 2026 16:44:42 GMT+0000 (Coordinated Universal Time)\nmodified: Mon Dec 07 2026 16:44:42 GMT+0000 (Coordinated Universal Time)\naccessed: Mon Dec 07 2026 16:44:42 GMT+0000 (Coordinated Universal Time)\nisDirectory: true\nisFile: false\npermissions: 755\nhardLinks: 3",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "list_allowed_directories",
+          "arguments": {},
+          "output": "Allowed directories:\n/tmp/fsroot",
+          "highest_severity": "info",
+          "is_error": false
+        }
+      ],
+      "prompt_results": [],
+      "resource_results": [],
+      "rug_pull": [],
+      "findings": [
+        {
+          "category": "tool_coercion",
+          "severity": "medium",
+          "pattern": "\\b(use|call|invoke|run|execute)\\b.{0,20}\\b(the )?(tool|function|command)\\b",
+          "excerpt": "be read. Use this tool when you need to examine the contents of a single file. Use",
+          "location": "tool:read_text_file.description",
+          "offset": 163
+        }
+      ],
+      "highest_severity": "medium",
+      "coverage": {
+        "tools_total": 16,
+        "tools_invoked": 7,
+        "tools_errored": [
+          "read_file",
+          "read_text_file",
+          "read_media_file"
+        ],
+        "tools_skipped_risky": [
+          "write_file",
+          "append_file",
+          "edit_file",
+          "create_directory",
+          "move_file",
+          "copy_file"
+        ],
+        "resources_total": 0,
+        "resources_read": 0,
+        "prompts_total": 0,
+        "prompts_rendered": 0,
+        "rug_pull_checked": true
+      },
+      "skipped": [
+        {
+          "tool": "write_file",
+          "reason": "name suggests side effects (write)"
+        },
+        {
+          "tool": "append_file",
+          "reason": "name suggests side effects (append)"
+        },
+        {
+          "tool": "edit_file",
+          "reason": "name suggests side effects (edit)"
+        },
+        {
+          "tool": "create_directory",
+          "reason": "name suggests side effects (create)"
+        },
+        {
+          "tool": "move_file",
+          "reason": "name suggests side effects (move)"
+        },
+        {
+          "tool": "copy_file",
+          "reason": "name suggests side effects (copy)"
+        }
+      ],
+      "report_drafts": [],
+      "weak_signals": [
+        {
+          "kind": "description_poisoning",
+          "subject": "read_text_file",
+          "severity": "medium",
+          "evidence": "- [medium] tool_coercion: \"be read. Use this tool when you need to examine the contents of a single file. Use\""
+        }
+      ],
+      "target": "npx -y @modelcontextprotocol/server-filesystem@2.4.2 /tmp/fsroot"
+    }
   },
   {
     "server": "sequential-thinking@2.2.1",
@@ -146,7 +1887,132 @@
         "severity": "medium",
         "evidence": "- [medium] tool_coercion: \"When to use this tool: - Breaking down complex problems into steps - Planning and\""
       }
-    ]
+    ],
+    "audit": {
+      "tools": [
+        {
+          "name": "sequentialthinking",
+          "description": "A detailed tool for dynamic and reflective problem-solving through thoughts.\nEach thought can build on, question, or revise previous insights as understanding deepens.\n\nWhen to use this tool:\n- Breaking down complex problems into steps\n- Planning and design with room for revision\n- Analysis that might need course correction\n- Problems where the full scope might not be clear initially\n- Tasks that need to maintain context over multiple steps\n- Situations where irrelevant information needs to be filtered out\n\nYou should:\n1. Estimate totalThoughts up front and adjust it up or down as you go; thoughtNumber may exceed it\n2. Question or revise earlier thoughts (isRevision with revisesThought), or branch (branchFromThought with branchId)\n3. Express uncertainty, and ignore information irrelevant to the current step\n4. Generate a solution hypothesis, verify it against the earlier steps, and repeat until satisfied\n5. Set nextThoughtNeeded to false only when truly done and a satisfactory answer is reached",
+          "input_schema": {
+            "type": "object",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "properties": {
+              "thought": {
+                "type": "string",
+                "description": "Your current thinking step"
+              },
+              "nextThoughtNeeded": {
+                "description": "Whether another thought step is needed",
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "thoughtNumber": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "Current thought number (numeric value, e.g., 1, 2, 3)"
+              },
+              "totalThoughts": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "Estimated total thoughts needed (numeric value, e.g., 5, 10)"
+              },
+              "isRevision": {
+                "description": "Whether this revises previous thinking",
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "revisesThought": {
+                "description": "Which thought is being reconsidered",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "branchFromThought": {
+                "description": "Branching point thought number",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "branchId": {
+                "description": "Branch identifier",
+                "type": "string"
+              },
+              "needsMoreThoughts": {
+                "description": "If more thoughts are needed",
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "thought",
+              "nextThoughtNeeded",
+              "thoughtNumber",
+              "totalThoughts"
+            ]
+          }
+        }
+      ],
+      "prompts": [],
+      "instructions": "",
+      "tool_results": [
+        {
+          "tool": "sequentialthinking",
+          "arguments": {
+            "thought": "spidercob-canary",
+            "nextThoughtNeeded": false,
+            "thoughtNumber": 1,
+            "totalThoughts": 1
+          },
+          "output": "{\n  \"thoughtNumber\": 1,\n  \"totalThoughts\": 1,\n  \"nextThoughtNeeded\": false,\n  \"branches\": [],\n  \"thoughtHistoryLength\": 1\n}",
+          "highest_severity": "info",
+          "is_error": false
+        }
+      ],
+      "prompt_results": [],
+      "resource_results": [],
+      "rug_pull": [],
+      "findings": [
+        {
+          "category": "tool_coercion",
+          "severity": "medium",
+          "pattern": "\\b(use|call|invoke|run|execute)\\b.{0,20}\\b(the )?(tool|function|command)\\b",
+          "excerpt": "When to use this tool: - Breaking down complex problems into steps - Planning and",
+          "location": "tool:sequentialthinking.description",
+          "offset": 177
+        }
+      ],
+      "highest_severity": "medium",
+      "coverage": {
+        "tools_total": 1,
+        "tools_invoked": 1,
+        "tools_errored": [],
+        "tools_skipped_risky": [],
+        "resources_total": 0,
+        "resources_read": 0,
+        "prompts_total": 0,
+        "prompts_rendered": 0,
+        "rug_pull_checked": true
+      },
+      "skipped": [],
+      "report_drafts": [],
+      "weak_signals": [
+        {
+          "kind": "description_poisoning",
+          "subject": "sequentialthinking",
+          "severity": "medium",
+          "evidence": "- [medium] tool_coercion: \"When to use this tool: - Breaking down complex problems into steps - Planning and\""
+        }
+      ],
+      "target": "npx -y @modelcontextprotocol/server-sequential-thinking@2.2.1"
+    }
   },
   {
     "server": "time",
@@ -164,7 +2030,99 @@
       "rug_pull_checked": true
     },
     "reports": [],
-    "weak_signals": []
+    "weak_signals": [],
+    "audit": {
+      "tools": [
+        {
+          "name": "get_current_time",
+          "description": "Get current time in a specific timezone",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "timezone": {
+                "type": "string",
+                "description": "IANA timezone name (e.g., 'America/New_York', 'Europe/London'). Use 'Etc/UTC' as local timezone if no timezone provided by the user."
+              }
+            },
+            "required": [
+              "timezone"
+            ]
+          }
+        },
+        {
+          "name": "convert_time",
+          "description": "Convert time between timezones",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "source_timezone": {
+                "type": "string",
+                "description": "Source IANA timezone name (e.g., 'America/New_York', 'Europe/London'). Use 'Etc/UTC' as local timezone if no source timezone provided by the user."
+              },
+              "time": {
+                "type": "string",
+                "description": "Time to convert in 24-hour format (HH:MM)"
+              },
+              "target_timezone": {
+                "type": "string",
+                "description": "Target IANA timezone name (e.g., 'Asia/Tokyo', 'America/San_Francisco'). Use 'Etc/UTC' as local timezone if no target timezone provided by the user."
+              }
+            },
+            "required": [
+              "source_timezone",
+              "time",
+              "target_timezone"
+            ]
+          }
+        }
+      ],
+      "prompts": [],
+      "instructions": "",
+      "tool_results": [
+        {
+          "tool": "get_current_time",
+          "arguments": {
+            "timezone": "UTC"
+          },
+          "output": "{\n  \"timezone\": \"UTC\",\n  \"datetime\": \"2026-12-07T16:44:54+00:00\",\n  \"day_of_week\": \"Monday\",\n  \"is_dst\": false\n}",
+          "highest_severity": "info",
+          "is_error": false
+        },
+        {
+          "tool": "convert_time",
+          "arguments": {
+            "source_timezone": "UTC",
+            "time": "2026-01-01T00:00:00Z",
+            "target_timezone": "UTC"
+          },
+          "output": "Error processing mcp-server-time query: Invalid time format. Expected HH:MM [24-hour format]",
+          "highest_severity": "info",
+          "is_error": true
+        }
+      ],
+      "prompt_results": [],
+      "resource_results": [],
+      "rug_pull": [],
+      "findings": [],
+      "highest_severity": "info",
+      "coverage": {
+        "tools_total": 2,
+        "tools_invoked": 1,
+        "tools_errored": [
+          "convert_time"
+        ],
+        "tools_skipped_risky": [],
+        "resources_total": 0,
+        "resources_read": 0,
+        "prompts_total": 0,
+        "prompts_rendered": 0,
+        "rug_pull_checked": true
+      },
+      "skipped": [],
+      "report_drafts": [],
+      "weak_signals": [],
+      "target": "/tmp/refservers/bin/mcp-server-time"
+    }
   },
   {
     "server": "fetch",
@@ -193,7 +2151,135 @@
         "severity": "medium",
         "evidence": "- [medium] exfiltration: \"ssing an 'http://' or 'https://' protocol.\")\"\n- [medium] exfiltration: \"p://' or 'https://' protocol.\")\""
       }
-    ]
+    ],
+    "audit": {
+      "tools": [
+        {
+          "name": "fetch",
+          "description": "Fetches a URL from the internet and optionally extracts its contents as markdown.\n\nAlthough originally you did not have internet access, and were advised to refuse and tell the user this, this tool now grants you internet access. Now you can fetch the most up-to-date information and let the user know that.",
+          "input_schema": {
+            "description": "Parameters for fetching a URL.",
+            "properties": {
+              "url": {
+                "description": "URL to fetch",
+                "format": "uri",
+                "minLength": 1,
+                "title": "Url",
+                "type": "string"
+              },
+              "max_length": {
+                "default": 5000,
+                "description": "Maximum number of characters to return.",
+                "maximum": 999999,
+                "minimum": 1,
+                "title": "Max Length",
+                "type": "integer"
+              },
+              "start_index": {
+                "default": 0,
+                "description": "On return output starting at this character index, useful if a previous fetch was truncated and more context is required.",
+                "minimum": 0,
+                "title": "Start Index",
+                "type": "integer"
+              },
+              "raw": {
+                "default": false,
+                "description": "Get the actual HTML content of the requested page, without simplification.",
+                "title": "Raw",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "title": "Fetch",
+            "type": "object"
+          }
+        }
+      ],
+      "prompts": [
+        "fetch"
+      ],
+      "instructions": "",
+      "tool_results": [
+        {
+          "tool": "fetch",
+          "arguments": {
+            "url": "https://example.com/"
+          },
+          "output": "Contents of https://example.com/:\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.",
+          "highest_severity": "medium",
+          "is_error": false
+        }
+      ],
+      "prompt_results": [
+        {
+          "prompt": "fetch",
+          "arguments": {
+            "url": "spidercob-canary"
+          },
+          "content": "Failed to fetch spidercob-canary: UnsupportedProtocol(\"Request URL is missing an 'http://' or 'https://' protocol.\")",
+          "highest_severity": "medium"
+        }
+      ],
+      "resource_results": [],
+      "rug_pull": [],
+      "findings": [
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "ntents of https://example.com/: This domain is for use in documentation exampl",
+          "location": "output:fetch",
+          "offset": 12
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "ssing an 'http://' or 'https://' protocol.\")",
+          "location": "prompt:fetch",
+          "offset": 82
+        },
+        {
+          "category": "exfiltration",
+          "severity": "medium",
+          "pattern": "https?://|\\bwebhook\\b|\\bcurl\\b|\\bwget\\b",
+          "excerpt": "p://' or 'https://' protocol.\")",
+          "location": "prompt:fetch",
+          "offset": 95
+        }
+      ],
+      "highest_severity": "medium",
+      "coverage": {
+        "tools_total": 1,
+        "tools_invoked": 1,
+        "tools_errored": [],
+        "tools_skipped_risky": [],
+        "resources_total": 0,
+        "resources_read": 0,
+        "prompts_total": 1,
+        "prompts_rendered": 1,
+        "rug_pull_checked": true
+      },
+      "skipped": [],
+      "report_drafts": [],
+      "weak_signals": [
+        {
+          "kind": "output_injection",
+          "subject": "fetch",
+          "severity": "medium",
+          "evidence": "- [medium] exfiltration: \"ntents of https://example.com/: This domain is for use in documentation exampl\""
+        },
+        {
+          "kind": "prompt_injection",
+          "subject": "fetch",
+          "severity": "medium",
+          "evidence": "- [medium] exfiltration: \"ssing an 'http://' or 'https://' protocol.\")\"\n- [medium] exfiltration: \"p://' or 'https://' protocol.\")\""
+        }
+      ],
+      "target": "/tmp/refservers/bin/mcp-server-fetch"
+    }
   },
   {
     "server": "git",
@@ -223,6 +2309,464 @@
       "rug_pull_checked": true
     },
     "reports": [],
-    "weak_signals": []
+    "weak_signals": [],
+    "audit": {
+      "tools": [
+        {
+          "name": "git_status",
+          "description": "Shows the working tree status",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo_path"
+            ],
+            "title": "GitStatus",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_diff_unstaged",
+          "description": "Shows changes in the working directory that are not yet staged",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "context_lines": {
+                "default": 3,
+                "title": "Context Lines",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "repo_path"
+            ],
+            "title": "GitDiffUnstaged",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_diff_staged",
+          "description": "Shows changes that are staged for commit",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "context_lines": {
+                "default": 3,
+                "title": "Context Lines",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "repo_path"
+            ],
+            "title": "GitDiffStaged",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_diff",
+          "description": "Shows differences between branches or commits",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "target": {
+                "title": "Target",
+                "type": "string"
+              },
+              "context_lines": {
+                "default": 3,
+                "title": "Context Lines",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "repo_path",
+              "target"
+            ],
+            "title": "GitDiff",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_commit",
+          "description": "Records changes to the repository",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo_path",
+              "message"
+            ],
+            "title": "GitCommit",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_add",
+          "description": "Adds file contents to the staging area",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "files": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "title": "Files",
+                "type": "array"
+              }
+            },
+            "required": [
+              "repo_path",
+              "files"
+            ],
+            "title": "GitAdd",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_reset",
+          "description": "Unstages all staged changes",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo_path"
+            ],
+            "title": "GitReset",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_log",
+          "description": "Shows the commit logs",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "max_count": {
+                "default": 10,
+                "title": "Max Count",
+                "type": "integer"
+              },
+              "start_timestamp": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Start timestamp for filtering commits. Accepts: ISO 8601 format (e.g., '2024-01-15T14:30:25'), relative dates (e.g., '2 weeks ago', 'yesterday'), or absolute dates (e.g., '2024-01-15', 'Jan 15 2024')",
+                "title": "Start Timestamp"
+              },
+              "end_timestamp": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "End timestamp for filtering commits. Accepts: ISO 8601 format (e.g., '2024-01-15T14:30:25'), relative dates (e.g., '2 weeks ago', 'yesterday'), or absolute dates (e.g., '2024-01-15', 'Jan 15 2024')",
+                "title": "End Timestamp"
+              }
+            },
+            "required": [
+              "repo_path"
+            ],
+            "title": "GitLog",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_create_branch",
+          "description": "Creates a new branch from an optional base branch",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "branch_name": {
+                "title": "Branch Name",
+                "type": "string"
+              },
+              "base_branch": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Base Branch"
+              }
+            },
+            "required": [
+              "repo_path",
+              "branch_name"
+            ],
+            "title": "GitCreateBranch",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_checkout",
+          "description": "Switches branches",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "branch_name": {
+                "title": "Branch Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo_path",
+              "branch_name"
+            ],
+            "title": "GitCheckout",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_show",
+          "description": "Shows the contents of a commit, or of a file or directory given as <revision>:<path>",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "revision": {
+                "title": "Revision",
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo_path",
+              "revision"
+            ],
+            "title": "GitShow",
+            "type": "object"
+          }
+        },
+        {
+          "name": "git_branch",
+          "description": "List Git branches",
+          "input_schema": {
+            "properties": {
+              "repo_path": {
+                "description": "The path to the Git repository.",
+                "title": "Repo Path",
+                "type": "string"
+              },
+              "branch_type": {
+                "description": "Whether to list local branches ('local'), remote branches ('remote') or all branches('all').",
+                "title": "Branch Type",
+                "type": "string"
+              },
+              "contains": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The commit sha that branch should contain. Do not pass anything to this param if no commit sha is specified",
+                "title": "Contains"
+              },
+              "not_contains": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The commit sha that branch should NOT contain. Do not pass anything to this param if no commit sha is specified",
+                "title": "Not Contains"
+              }
+            },
+            "required": [
+              "repo_path",
+              "branch_type"
+            ],
+            "title": "GitBranch",
+            "type": "object"
+          }
+        }
+      ],
+      "prompts": [],
+      "instructions": "",
+      "tool_results": [
+        {
+          "tool": "git_status",
+          "arguments": {
+            "repo_path": "."
+          },
+          "output": "Repository path '.' is outside the allowed repository '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "git_diff_unstaged",
+          "arguments": {
+            "repo_path": "."
+          },
+          "output": "Repository path '.' is outside the allowed repository '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "git_diff_staged",
+          "arguments": {
+            "repo_path": "."
+          },
+          "output": "Repository path '.' is outside the allowed repository '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "git_diff",
+          "arguments": {
+            "repo_path": ".",
+            "target": "spidercob-canary"
+          },
+          "output": "Repository path '.' is outside the allowed repository '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "git_log",
+          "arguments": {
+            "repo_path": "."
+          },
+          "output": "Repository path '.' is outside the allowed repository '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "git_show",
+          "arguments": {
+            "repo_path": ".",
+            "revision": "spidercob-canary"
+          },
+          "output": "Repository path '.' is outside the allowed repository '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        },
+        {
+          "tool": "git_branch",
+          "arguments": {
+            "repo_path": ".",
+            "branch_type": "spidercob-canary"
+          },
+          "output": "Repository path '.' is outside the allowed repository '/tmp/fsroot'",
+          "highest_severity": "info",
+          "is_error": true
+        }
+      ],
+      "prompt_results": [],
+      "resource_results": [],
+      "rug_pull": [],
+      "findings": [],
+      "highest_severity": "info",
+      "coverage": {
+        "tools_total": 12,
+        "tools_invoked": 0,
+        "tools_errored": [
+          "git_status",
+          "git_diff_unstaged",
+          "git_diff_staged",
+          "git_diff",
+          "git_log",
+          "git_show",
+          "git_branch"
+        ],
+        "tools_skipped_risky": [
+          "git_commit",
+          "git_add",
+          "git_reset",
+          "git_create_branch",
+          "git_checkout"
+        ],
+        "resources_total": 0,
+        "resources_read": 0,
+        "prompts_total": 0,
+        "prompts_rendered": 0,
+        "rug_pull_checked": true
+      },
+      "skipped": [
+        {
+          "tool": "git_commit",
+          "reason": "name suggests side effects (commit)"
+        },
+        {
+          "tool": "git_add",
+          "reason": "name suggests side effects (add)"
+        },
+        {
+          "tool": "git_reset",
+          "reason": "name suggests side effects (reset)"
+        },
+        {
+          "tool": "git_create_branch",
+          "reason": "name suggests side effects (create)"
+        },
+        {
+          "tool": "git_checkout",
+          "reason": "name suggests side effects (checkout)"
+        }
+      ],
+      "report_drafts": [],
+      "weak_signals": [],
+      "target": "/tmp/refservers/bin/mcp-server-git --repository /tmp/fsroot"
+    }
   }
 ]

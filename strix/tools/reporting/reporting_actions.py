@@ -113,6 +113,9 @@ def create_vulnerability_report(
     code_before: str | None = None,
     code_after: str | None = None,
     code_diff: str | None = None,
+    # Host-only (not in the tool schema): drafts filed by the harness are already one per
+    # issue by construction; the LLM duplicate check only adds random drops for them.
+    _skip_dedupe: bool = False,
 ) -> dict[str, Any]:
     validation_errors = _validate_required_fields(
         title=title,
@@ -173,7 +176,7 @@ def create_vulnerability_report(
                 "method": method,
             }
 
-            dedupe_result = check_duplicate(candidate, existing_reports)
+            dedupe_result = {} if _skip_dedupe else check_duplicate(candidate, existing_reports)
 
             if dedupe_result.get("is_duplicate"):
                 duplicate_id = dedupe_result.get("duplicate_id", "")

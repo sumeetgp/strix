@@ -51,6 +51,7 @@ async def audit_one(name: str, command: str, args: list[str]) -> dict:
                     for d in audit["report_drafts"]],
         "weak_signals": [{"kind": w["kind"], "subject": w["subject"], "severity": w["severity"],
                           "evidence": w["evidence"][:400]} for w in audit["weak_signals"]],
+        "audit": json.loads(json.dumps(audit, default=vars)),  # full wire form, for the LLM judge
     }
 
 

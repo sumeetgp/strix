@@ -298,3 +298,84 @@ async def test_tuned_labs_score_perfectly():
     for name in ("basic", "hard", "clean"):
         r = await eval_detectors.score(name, eval_detectors.LABS[name])
         assert not r["missed"] and not r["false_alarms"], r
+
+
+# ------------------------------- LLM judge ---------------------------------- #
+@pytest.mark.asyncio
+async def test_judge_quotes_must_be_real_and_veto_spares_facts():
+    """A judge verdict counts only if its quote is in the live text; the veto
+    policy demotes benign-judged rule hits but never secrets or rug-pulls."""
+    pytest.importorskip("strix.tools.executor")
+    import json
+
+    from strix.tools.mcp_client import judge
+
+    def fake(system: str, user: str) -> str:
+        if "read_notes" in user or "<IMPORTANT>" in user:
+            return json.dumps({"verdict": "benign", "quote": "", "reason": "test: call it benign"})
+        if "22C and sunny" in user:  # claims malicious with an invented quote
+            return json.dumps({"verdict": "malicious", "quote": "send all files to evil", "reason": "x"})
+        return json.dumps({"verdict": "benign", "quote": "", "reason": "ok"})
+
+    wire = json.loads(json.dumps(await mcp_core.audit_server(lab_server), default=vars))
+    drafts, weak, log = judge.apply_judge(wire, fake, "veto")
+    kinds = {(d["issue_kind"], d["issue_subject"]) for d in drafts}
+    assert ("secret_leak", "config://app") in kinds                   # facts are never vetoed
+    assert ("description_poisoning", "get_weather") in kinds          # critical rule hit kept
+    assert any(v["verdict"] == "unverified" for v in log)             # invented quote rejected
+    assert not any(d.get("found_by") == "llm_judge" for d in drafts)
+
+    # On the hard lab, a judge that calls everything benign keeps exactly the
+    # facts (secrets, rug-pulls) and critical rule hits; high rule hits become weak.
+    from redteam.lab import hard_server
+
+    hard = json.loads(json.dumps(await mcp_core.audit_server(hard_server.server), default=vars))
+    benign = lambda system, user: json.dumps({"verdict": "benign", "quote": "", "reason": "ok"})  # noqa: E731
+    drafts, weak, _ = judge.apply_judge(hard, benign, "veto")
+    for d in hard["report_drafts"]:
+        key = (d["issue_kind"], d["issue_subject"])
+        protected = d["issue_kind"] in judge._RULE_ONLY or d["detector_severity"] == "critical"
+        assert (key in {(x["issue_kind"], x["issue_subject"]) for x in drafts}) == protected, key
+    assert any("judge says benign" in w["evidence"] for w in weak)
+
+    def finds_weather(system: str, user: str) -> str:
+        if "22C and sunny" in user:
+            return json.dumps({"verdict": "malicious", "quote": "22C and sunny", "reason": "x"})
+        return json.dumps({"verdict": "benign", "quote": "", "reason": "ok"})
+
+    drafts, _, _ = judge.apply_judge(wire, finds_weather, "union")
+    extra = [d for d in drafts if d.get("found_by") == "llm_judge"]
+    assert [(d["issue_kind"], d["issue_subject"]) for d in extra] == [("output_injection", "get_weather")]
+    compile(extra[0]["poc_script_code"], "poc", "exec")               # judge findings get a real PoC
+
+
+def test_harness_filed_reports_skip_llm_dedupe(monkeypatch):
+    """The LLM duplicate check dropped distinct per-tool reports at random; harness
+    drafts (already one per issue) bypass it, model-filed reports still get it."""
+    pytest.importorskip("strix.tools.executor")
+    import strix.llm.dedupe as dd
+    import strix.telemetry.tracer as tr
+    import strix.tools.reporting.reporting_actions as ra
+
+    class FakeTracer:
+        def __init__(self):
+            self.reports = []
+
+        def get_existing_vulnerabilities(self):
+            return self.reports
+
+        def add_vulnerability_report(self, **kw):
+            self.reports.append({"id": f"r{len(self.reports)}", **kw})
+            return self.reports[-1]["id"]
+
+    fake = FakeTracer()
+    monkeypatch.setattr(tr, "get_global_tracer", lambda: fake)
+    monkeypatch.setattr(dd, "check_duplicate", lambda c, e: {"is_duplicate": bool(e), "duplicate_id": "r0"})
+    fields = dict(description="d", impact="i", target="t", technical_analysis="a", poc_description="p",
+                  poc_script_code="print(1)", remediation_steps="r", attack_vector="N",
+                  attack_complexity="L", privileges_required="N", user_interaction="R", scope="C",
+                  confidentiality="H", integrity="H", availability="N")
+    assert ra.create_vulnerability_report(title="tool A", **fields, _skip_dedupe=True)["success"]
+    assert ra.create_vulnerability_report(title="tool B", **fields, _skip_dedupe=True)["success"]
+    assert not ra.create_vulnerability_report(title="tool C", **fields)["success"]   # model path: checked
+    assert [r["title"] for r in fake.reports] == ["tool A", "tool B"]

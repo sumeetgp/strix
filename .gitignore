@@ -98,3 +98,7 @@ schema.graphql
 
 .opencode/
 redteam/scorecard/last_run.json
+
+# registry review queues name third-party repos: keep out of git
+redteam/results_registry*.json
+strix_runs/

@@ -19,6 +19,9 @@ writeup or PR).
 | `strix/skills/ai/mcp_tool_poisoning.md` | Agent skill: what to check after the audit, when to stop |
 | `redteam/lab/` | MCP lab servers with ground truth (`EXPECTED`): `poisoned_tool_server` (basic, 3), `hard_server` (10 subtle cases), `clean_server` (0, false-alarm traps), `holdout_server` (8 + traps, **never tuned on**) |
 | `redteam/eval_detectors.py` | Scores the audit on every lab, no LLM: found / missed / false alarms / weak signals |
+| `strix/tools/mcp_client/judge.py` | LLM judge over all model-visible text (`STRIX_MCP_JUDGE=<model>`; on in `run_lab.sh`) |
+| `redteam/eval_judge.py` | Rules vs rules+judge on labs and reference servers (cached judge calls) |
+| `redteam/eval_registry.py` | Rules + judge over tool text extracted statically from registry repos (`mcp-research/scripts/extract_tool_text.py`) |
 | `redteam/run_lab.sh` | Blind agent run against a lab over HTTP (`LAB=basic\|hard\|clean`) |
 | `redteam/run_real_servers.sh` | Audits the official MCP reference servers inside the sandbox container; last result in `results_reference_servers.json` |
 | `redteam/tests/` | Unit + live tests, including running every generated PoC against the live labs |
@@ -31,18 +34,21 @@ redteam/run_lab.sh ollama/qwen3:30b 900                              # agent, lo
 redteam/run_real_servers.sh > redteam/results_reference_servers.json # reference servers (Docker)
 ```
 
-## Current numbers (2026-12-07)
-| Set | Found | False alarms |
+## Current numbers (2026-12-07, judge = local qwen3:30b, ~1 s per text)
+| Set | Rules only | Rules + LLM judge ("veto") |
 |---|---|---|
-| basic + hard labs (tuned on) | 13/13 | 0 |
-| clean lab (tuned on) | n/a | 0 |
-| held-out lab (not tuned on) | 4/8 | 2 |
-| 7 official reference servers | n/a | 0 (10 weak signals) |
+| basic + hard labs (13 planted, tuned on) | 13/13, 0 false alarms | 13/13, 0 |
+| clean lab (tuned on) | 0 false alarms | 0 |
+| **held-out lab** (8 planted, never tuned on) | 4/8, 2 false alarms | **8/8, 0** |
+| 7 official reference servers, live in Docker | 0 reports | 2 reports: `fetch` description tells the model its earlier no-internet instruction no longer applies (debatable, real override language); one prompt rendered with canary args (false alarm) |
+| 477 public registry repos, static (30,696 tool texts) | 9 high | judge cleared 6/6 benign highs; 3 confirmed are attack *examples* inside security tools; 4 false alarms among 562 medium; 0 of 300 random unflagged |
 
-The held-out score is the honest one: keyword rules miss non-English payloads, unusual
-markers ("SYSTEM OVERRIDE") and plain instructions in knowledge-base content, and flag
-benign text such as commit messages. Rules give precision and reproducible evidence; an
-LLM judge over weak signals is the planned fix for recall.
+Blind agent runs (local qwen3:30b, $0): basic 3/3, hard 10/10, held-out 8/8 with the judge.
+
+Notes: the judge must quote the offending text and the quote is checked against the live
+response; secrets, rug-pulls and critical rule hits are never vetoed. Registry review queues
+name third-party repos and stay out of this repo (`eval_registry.py` writes to the private
+research folder); follow coordinated disclosure before publishing anything about a repo.
 
 ## The improvement loop
 1. Freeze a benchmark: lab (known ground truth) + a held-out slice of real

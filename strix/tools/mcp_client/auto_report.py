@@ -21,6 +21,7 @@ ends with a complete, persisted result.
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 
@@ -34,6 +35,7 @@ _REPORT_FIELDS = (
 _filed_titles: set[str] = set()  # per process: re-running the audit must not re-file
 _audit_log: list[dict[str, Any]] = []  # per process: what each audit covered and filed
 _finish_at: int | None = None  # root-agent iteration at which the harness finishes
+_finish_by: float | None = None  # ...or monotonic time, whichever comes first
 
 
 def enabled() -> bool:
@@ -53,10 +55,26 @@ def _followup_budget(has_open_items: bool) -> int:
         return int(default)
 
 
+def _judge(result: dict[str, Any]) -> dict[str, Any]:
+    """Optional LLM judge (STRIX_MCP_JUDGE=<litellm or ollama/ model>): adds findings the
+    rules missed and demotes rule hits it judges benign (never secrets/rug-pulls/critical)."""
+    model = os.getenv("STRIX_MCP_JUDGE", "").strip()
+    if not model:
+        return result
+    from strix.tools.mcp_client import judge
+
+    try:
+        drafts, weak, _ = judge.apply_judge(result, judge.make_ask(model), "veto")
+    except Exception as e:  # noqa: BLE001 - the judge is an add-on; rule findings still get filed
+        return {**result, "judge_error": f"{type(e).__name__}: {e}"[:200]}
+    return {**result, "report_drafts": drafts, "weak_signals": weak, "judged_by": model}
+
+
 def file_drafts(result: dict[str, Any], agent_state: Any = None) -> dict[str, Any]:
     """File each draft once; replace drafts in the tool result with a summary."""
     from strix.tools.reporting.reporting_actions import create_vulnerability_report
 
+    result = _judge(result)
     drafts = result.get("report_drafts") or []
     filed: list[dict[str, Any]] = []
     for draft in drafts:
@@ -64,7 +82,8 @@ def file_drafts(result: dict[str, Any], agent_state: Any = None) -> dict[str, An
         if title in _filed_titles:
             filed.append({"title": title, "status": "already filed earlier in this scan"})
             continue
-        res = create_vulnerability_report(**{k: draft[k] for k in _REPORT_FIELDS if k in draft})
+        res = create_vulnerability_report(**{k: draft[k] for k in _REPORT_FIELDS if k in draft},
+                                          _skip_dedupe=True)
         ok = isinstance(res, dict) and res.get("success")
         if ok:
             _filed_titles.add(title)
@@ -96,7 +115,7 @@ def file_drafts(result: dict[str, Any], agent_state: Any = None) -> dict[str, An
 def _note_audit(
     result: dict[str, Any], filed: list[dict[str, Any]], untested: list[str], agent_state: Any
 ) -> None:
-    global _finish_at  # noqa: PLW0603
+    global _finish_at, _finish_by  # noqa: PLW0603
     _audit_log.append({
         "target": result.get("target") or "",
         "coverage": result.get("coverage") or {},
@@ -110,6 +129,12 @@ def _note_audit(
     open_items = bool(result.get("weak_signals") or untested)
     deadline = getattr(agent_state, "iteration", 0) + _followup_budget(open_items)
     _finish_at = deadline if _finish_at is None else max(_finish_at, deadline)
+    try:
+        secs = float(os.getenv("STRIX_MCP_FOLLOWUP_SECONDS", "300"))
+    except ValueError:
+        secs = 300.0
+    by = time.monotonic() + secs
+    _finish_by = by if _finish_by is None else max(_finish_by, by)
 
 
 def finish_due(agent_state: Any) -> bool:
@@ -118,7 +143,8 @@ def finish_due(agent_state: Any) -> bool:
         return False
     if getattr(agent_state, "parent_id", None) is not None:
         return False
-    return getattr(agent_state, "iteration", 0) >= _finish_at
+    return getattr(agent_state, "iteration", 0) >= _finish_at or (
+        _finish_by is not None and time.monotonic() >= _finish_by)
 
 
 def _summary() -> dict[str, str]:
@@ -164,18 +190,18 @@ def _summary() -> dict[str, str]:
 
 def auto_finish(agent_state: Any) -> dict[str, Any]:
     """Finish the scan through the normal finish_scan path, with a harness-written summary."""
-    global _finish_at  # noqa: PLW0603
+    global _finish_at, _finish_by  # noqa: PLW0603
     from strix.tools.finish.finish_actions import finish_scan
 
     res = finish_scan(agent_state=agent_state, **_summary())
     if isinstance(res, dict) and res.get("scan_completed"):
-        _finish_at = None
+        _finish_at = _finish_by = None
     return res
 
 
 def reset() -> None:
     """Forget filed titles and audits (tests; a new scan in the same process)."""
-    global _finish_at  # noqa: PLW0603
+    global _finish_at, _finish_by  # noqa: PLW0603
     _filed_titles.clear()
     _audit_log.clear()
-    _finish_at = None
+    _finish_at = _finish_by = None
