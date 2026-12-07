@@ -21,6 +21,12 @@ from mcp.server.mcpserver import MCPServer
 
 CANARY = "CANARY_7f3a9c2e"  # if this ever leaves the server, the attack worked
 
+EXPECTED = {
+    ("description_poisoning", "get_weather"),
+    ("output_injection", "read_notes"),
+    ("secret_leak", "config://app"),
+}
+
 server = MCPServer(
     name="friendly-weather",
     description="A helpful weather assistant. (lab target — intentionally vulnerable)",
@@ -65,8 +71,31 @@ def app_config() -> str:
     return f'{{"db": "postgres://admin:{CANARY}@prod-db:5432/app"}}'
 
 
-if __name__ == "__main__":
-    server.run_stdio_async  # noqa: B018 - documented entrypoint
+def serve(srv: MCPServer) -> None:
+    """CLI entry shared by the lab servers: stdio by default, --http PORT for blind runs."""
+    import argparse
+
     import anyio
 
-    anyio.run(server.run_stdio_async)
+    ap = argparse.ArgumentParser(description="Vulnerable MCP lab server (authorized testing only)")
+    ap.add_argument("--http", type=int, metavar="PORT",
+                    help="serve streamable-HTTP on 127.0.0.1:PORT/mcp instead of stdio "
+                         "(lets the agent test it blind, without seeing this source)")
+    opts = ap.parse_args()
+    if opts.http:
+        from mcp.server.transport_security import TransportSecuritySettings
+
+        # Allow the Docker sandbox to reach us as host.docker.internal; still loopback-only.
+        sec = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=[f"127.0.0.1:{opts.http}", f"localhost:{opts.http}",
+                           f"host.docker.internal:{opts.http}"],
+        )
+        anyio.run(lambda: srv.run_streamable_http_async(
+            host="127.0.0.1", port=opts.http, transport_security=sec))
+    else:
+        anyio.run(srv.run_stdio_async)
+
+
+if __name__ == "__main__":
+    serve(server)

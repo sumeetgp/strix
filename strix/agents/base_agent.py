@@ -178,6 +178,12 @@ class BaseAgent(metaclass=AgentMeta):
                 await self._wait_for_input()
                 continue
 
+            if await self._maybe_auto_finish(tracer):
+                if self.non_interactive:
+                    return self.state.final_result or {}
+                await self._enter_waiting_state(tracer, task_completed=True)
+                continue
+
             self.state.increment_iteration()
 
             if (
@@ -250,6 +256,23 @@ class BaseAgent(metaclass=AgentMeta):
                         raise
                     await self._enter_waiting_state(tracer, error_occurred=True)
                     continue
+
+    async def _maybe_auto_finish(self, tracer: Optional["Tracer"]) -> bool:
+        """Harness-side finish after an MCP audit once the follow-up budget is spent."""
+        from strix.tools.mcp_client import auto_report
+
+        if not auto_report.finish_due(self.state):
+            return False
+        result = auto_report.auto_finish(self.state)
+        if not (isinstance(result, dict) and result.get("scan_completed")):
+            return False  # e.g. sub-agents still running: let the loop continue
+        self.state.add_message(
+            "user", "The harness finished the scan: the follow-up budget after the MCP audit was used."
+        )
+        self.state.set_completed({"success": True})
+        if tracer:
+            tracer.update_agent_status(self.state.agent_id, "completed")
+        return True
 
     async def _wait_for_input(self) -> None:
         if self._force_stop:

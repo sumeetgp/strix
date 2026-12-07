@@ -1,4 +1,6 @@
 import asyncio
+import os
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
@@ -14,6 +16,7 @@ from strix.llm.memory_compressor import MemoryCompressor
 from strix.llm.utils import (
     _truncate_to_first_function,
     fix_incomplete_tool_call,
+    normalize_tool_syntax,
     parse_tool_invocations,
 )
 from strix.skills import load_skills
@@ -55,6 +58,15 @@ class RequestStats:
             "cost": round(self.cost, 4),
             "requests": self.requests,
         }
+
+
+# Claude models that take `thinking: {type: "adaptive"}` + `output_config.effort`
+# (4.6 and later, all 5.x families) instead of a thinking budget.
+_ADAPTIVE_CLAUDE = re.compile(r"claude-(opus|sonnet|haiku|fable|mythos)-(4-[6-9]|5)(\b|-)")
+
+
+def _uses_adaptive_thinking(model_name: str) -> bool:
+    return bool(_ADAPTIVE_CLAUDE.search(model_name or "")) and "haiku-4" not in model_name
 
 
 class LLM:
@@ -155,7 +167,9 @@ class LLM:
         if chunks:
             self._update_usage_stats(stream_chunk_builder(chunks))
 
-        accumulated = fix_incomplete_tool_call(_truncate_to_first_function(accumulated))
+        accumulated = fix_incomplete_tool_call(
+            _truncate_to_first_function(normalize_tool_syntax(accumulated))
+        )
         yield LLMResponse(
             content=accumulated,
             tool_invocations=parse_tool_invocations(accumulated),
@@ -184,6 +198,14 @@ class LLM:
         conversation_history.extend(compressed)
         messages.extend(compressed)
 
+        # Claude 4.6+/5.x reject assistant prefill: when the agent's last turn made no
+        # tool call, the history ends on an assistant message. Nudge with a user turn.
+        if _uses_adaptive_thinking(self.config.model_name) and messages[-1].get("role") == "assistant":
+            messages.append({
+                "role": "user",
+                "content": "Continue. Use a tool call for your next action, or call finish_scan if done.",
+            })
+
         if self._is_anthropic() and self.config.enable_prompt_caching:
             messages = self._add_cache_control(messages)
 
@@ -209,7 +231,12 @@ class LLM:
             or Config.get("ollama_api_base")
         ):
             args["api_base"] = api_base
-        if self._supports_reasoning():
+        if _uses_adaptive_thinking(self.config.model_name):
+            # Claude 4.6+/5.x reject the `thinking.type: enabled` that litellm 1.81
+            # derives from reasoning_effort; they take adaptive thinking + effort.
+            args["thinking"] = {"type": "adaptive"}
+            args["output_config"] = {"effort": self._reasoning_effort}
+        elif self._supports_reasoning():
             args["reasoning_effort"] = self._reasoning_effort
 
         return args
@@ -271,6 +298,10 @@ class LLM:
         from strix.telemetry import posthog
 
         posthog.error("llm_error", type(e).__name__)
+        if log_path := os.getenv("STRIX_LLM_ERROR_LOG"):
+            # Opt-in: the TUI only shows the exception type, not the provider's message.
+            with open(log_path, "a", encoding="utf-8") as f:
+                f.write(f"{type(e).__name__}: {e}\n")
         raise LLMRequestFailedError(f"LLM request failed: {type(e).__name__}", str(e)) from e
 
     def _is_anthropic(self) -> bool:

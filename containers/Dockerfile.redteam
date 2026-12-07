@@ -1,0 +1,10 @@
+# Thin overlay on the published Strix sandbox: adds the AI-redteam mcp_client tool.
+# (A full rebuild of containers/Dockerfile currently fails: kali-rolling moved to
+#  Python 3.14 and locked libcst/lxml have no 3.14 wheels.)
+FROM ghcr.io/usestrix/strix-sandbox:0.1.11
+USER root
+RUN /app/venv/bin/pip install --no-cache-dir "mcp>=2.3,<3"
+COPY strix/tools/__init__.py /app/strix/tools/__init__.py
+COPY strix/tools/mcp_client/ /app/strix/tools/mcp_client/
+RUN chown -R pentester:pentester /app/strix/tools
+USER pentester

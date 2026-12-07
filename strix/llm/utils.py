@@ -17,8 +17,31 @@ def _truncate_to_first_function(content: str) -> str:
     return content
 
 
+_NAME = r"([A-Za-z_][\w.-]*)"
+# Malformed tool-call spellings that local models emit, mapped to the canonical
+# <function=NAME>...</function> / <parameter=KEY> form. Order matters.
+_SYNTAX_FIXES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"<function\s+name=[\"']?" + _NAME + r"[\"']?\s*/>"), r"<function=\1>\n</function>"),
+    (re.compile(r"<function\s+name=[\"']?" + _NAME + r"[\"']?\s*>"), r"<function=\1>"),
+    (re.compile(r"<function=[\"']" + _NAME + r"[\"']\s*(/?)>"), r"<function=\1\2>"),
+    (re.compile(r"<function=" + _NAME + r"\s*/>"), r"<function=\1>\n</function>"),
+    (re.compile(r"<function>\s*" + _NAME + r"\s*/>"), r"<function=\1>\n</function>"),
+    (re.compile(r"<function>\s*" + _NAME + r"[ \t]*>?"), r"<function=\1>"),
+    (re.compile(r"<parameter\s+name=[\"']?" + _NAME + r"[\"']?\s*>"), r"<parameter=\1>"),
+]
+
+
+def normalize_tool_syntax(content: str) -> str:
+    """Rewrite near-miss tool-call syntax (e.g. ``<function>finish_scan />``) to canonical form."""
+    if not content or "<function" not in content:
+        return content
+    for pattern, repl in _SYNTAX_FIXES:
+        content = pattern.sub(repl, content)
+    return content
+
+
 def parse_tool_invocations(content: str) -> list[dict[str, Any]] | None:
-    content = fix_incomplete_tool_call(content)
+    content = fix_incomplete_tool_call(normalize_tool_syntax(content))
 
     tool_invocations: list[dict[str, Any]] = []
 

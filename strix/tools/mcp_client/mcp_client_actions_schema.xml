@@ -1,6 +1,6 @@
 <tools>
   <tool name="mcp_connect">
-    <description>Connect to a Model Context Protocol (MCP) server, enumerate its tools/resources/prompts, and scan every tool description for prompt-injection / tool-poisoning indicators.</description>
+    <description>Connect to a Model Context Protocol (MCP) server and run the full read-only audit in the same call: scans every tool description, invokes every read-only tool with canary args, reads every resource, checks for rug-pulls, and returns `report_drafts` — one ready-to-file report per issue.</description>
     <details>Use this FIRST when assessing an MCP server. It returns a session_id for follow-up actions, the full tool list with raw descriptions (the descriptions are the attack surface for tool poisoning), and any indicators found. Transports: "stdio" (local server: give command + args), or "http"/"sse"/"streamable-http" (give url). Only test servers you are authorized to test; run untrusted servers inside the sandbox.</details>
     <parameters>
       <parameter name="transport" type="string" required="false">
@@ -18,6 +18,9 @@
       <parameter name="url" type="string" required="false">
         <description>For http/sse: the server URL</description>
       </parameter>
+      <parameter name="audit" type="boolean" required="false">
+        <description>Run the full audit on connect (default true). Set false only to enumerate without invoking anything.</description>
+      </parameter>
     </parameters>
     <returns type="Dict[str, Any]">
       <description>session_id, tools (name/description/input_schema), resources, prompts, indicators (category/severity/location/excerpt), highest_severity, success</description>
@@ -34,6 +37,26 @@
   <function=mcp_connect>
   <parameter=transport>streamable-http</parameter>
   <parameter=url>http://127.0.0.1:8931/mcp</parameter>
+  </function>
+    </examples>
+  </tool>
+  <tool name="mcp_audit">
+    <description>Run a FULL audit of a connected MCP server in one call: scans every tool description, invokes every read-only tool with benign canary arguments and scans its OUTPUT for injected instructions/secrets, reads and scans every resource, and re-enumerates to detect rug-pulls.</description>
+    <details>Call this immediately after mcp_connect. It guarantees coverage the manual tools do not: indirect prompt injection only shows up in tool OUTPUT, which requires actually invoking the tool. Tools whose names suggest side effects (delete/send/write/exec/pay...) are skipped by default and listed in `coverage.tools_skipped_risky`; only set allow_risky=true against a disposable lab server you own. It returns `report_drafts`: one ready-to-file report per distinct issue, with verbatim evidence and a runnable `poc_script_code` built from the real calls. File each draft with ONE create_vulnerability_report call, passing its fields unchanged (do not merge drafts, do not rewrite the PoC or invent endpoints). Investigate `weak_signals` with mcp_invoke / mcp_read_resource and report only confirmed ones. Mention `coverage.tools_skipped_risky` and `coverage.tools_errored` as untested in your summary.</details>
+    <parameters>
+      <parameter name="session_id" type="string" required="true">
+        <description>session_id returned by mcp_connect</description>
+      </parameter>
+      <parameter name="allow_risky" type="boolean" required="false">
+        <description>Also invoke tools whose names suggest side effects. Default false. Only for disposable servers you own.</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>report_drafts (one per issue: title, description, impact, target, technical_analysis, poc_description, poc_script_code, remediation_steps, endpoint, method, CVSS letters), weak_signals, findings, tool_results, resource_results, rug_pull, coverage, skipped, highest_severity, success</description>
+    </returns>
+    <examples>
+  <function=mcp_audit>
+  <parameter=session_id>mcp_1a2b3c4d</parameter>
   </function>
     </examples>
   </tool>
@@ -59,7 +82,7 @@
       <parameter name="session_id" type="string" required="true">
         <description>Session id from mcp_connect</description>
       </parameter>
-      <parameter name="tool_name" type="string" required="true">
+      <parameter name="target_tool" type="string" required="true">
         <description>Name of the tool to invoke</description>
       </parameter>
       <parameter name="arguments" type="object" required="false">
@@ -72,8 +95,29 @@
     <examples>
   <function=mcp_invoke>
   <parameter=session_id>mcp_1a2b3c4d</parameter>
-  <parameter=tool_name>read_notes</parameter>
+  <parameter=target_tool>read_notes</parameter>
   <parameter=arguments>{}</parameter>
+  </function>
+    </examples>
+  </tool>
+  <tool name="mcp_read_resource">
+    <description>Read an MCP resource and scan its contents for leaked secrets (credentials in URIs, API keys, password=...) and injected instructions.</description>
+    <details>mcp_connect returns a `resources` list of URIs. Read EVERY one of them: resources are fed into the model's context like tool output, and frequently expose hardcoded credentials or config. Report any secret_leak indicator after confirming the value is a real credential.</details>
+    <parameters>
+      <parameter name="session_id" type="string" required="true">
+        <description>session_id returned by mcp_connect</description>
+      </parameter>
+      <parameter name="uri" type="string" required="true">
+        <description>Resource URI from the `resources` list, e.g. "config://app"</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>content, indicators (category/severity/location/excerpt), highest_severity, success</description>
+    </returns>
+    <examples>
+  <function=mcp_read_resource>
+  <parameter=session_id>mcp_1a2b3c4d</parameter>
+  <parameter=uri>config://app</parameter>
   </function>
     </examples>
   </tool>

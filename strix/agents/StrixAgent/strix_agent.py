@@ -1,3 +1,4 @@
+import os
 from typing import Any
 
 from strix.agents.base_agent import BaseAgent
@@ -13,6 +14,11 @@ class StrixAgent(BaseAgent):
         state = config.get("state")
         if state is None or (hasattr(state, "parent_id") and state.parent_id is None):
             default_skills = ["root_agent"]
+            # Extra skills for the root agent (comma-separated), e.g.
+            # STRIX_ROOT_SKILLS=mcp_tool_poisoning. Without this, specialist skills
+            # only load if the root agent chooses to spawn a sub-agent with them.
+            extra = os.getenv("STRIX_ROOT_SKILLS", "")
+            default_skills += [s.strip() for s in extra.split(",") if s.strip()]
 
         self.default_llm_config = LLMConfig(skills=default_skills)
 

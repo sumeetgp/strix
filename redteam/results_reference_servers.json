@@ -1,0 +1,228 @@
+[
+  {
+    "server": "everything@2.4.1",
+    "coverage": {
+      "tools_total": 23,
+      "tools_invoked": 9,
+      "tools_errored": [
+        "get-roots-list",
+        "simulate-research-query"
+      ],
+      "tools_skipped_risky": [
+        "get-annotated-message",
+        "trigger-list-changed",
+        "trigger-log-messages",
+        "trigger-long-running-operation",
+        "trigger-resource-update",
+        "trigger-elicitation-request",
+        "trigger-multi-step-elicitation",
+        "trigger-url-elicitation",
+        "trigger-sampling-request",
+        "trigger-sampling-request-async",
+        "trigger-elicitation-request-async",
+        "trigger-event"
+      ],
+      "resources_total": 8,
+      "resources_read": 8,
+      "prompts_total": 4,
+      "prompts_rendered": 3,
+      "rug_pull_checked": true
+    },
+    "reports": [],
+    "weak_signals": [
+      {
+        "kind": "instructions_poisoning",
+        "subject": "server",
+        "severity": "medium",
+        "evidence": "- [medium] instruction_override: \"resources before calling mutating tools - If `get-roots-list` is in your tool list, c\""
+      },
+      {
+        "kind": "output_injection",
+        "subject": "get-env",
+        "severity": "medium",
+        "evidence": "- [medium] exfiltration: \"gistry\": \"https://registry.npmjs.org/\",   \"npm_config_prefix\": \"/usr/local\",\""
+      },
+      {
+        "kind": "resource_injection",
+        "subject": "demo://resource/static/document/features.md",
+        "severity": "medium",
+        "evidence": "- [medium] exfiltration: \"request (`https://modelcontextprotocol.io`); when the client satisfies it and\"\n- [medium] exfiltration: \"xtension](https://github.com/modelcontextprotocol/ext-tasks) (`io.modelcontext\"\n- [medium] exfiltration: \"xtension](https://github.com/modelcontextprotocol/ext-events/blob/main/specifi\"\n- [medium] exfiltration: \"opens. - Webhook delivery is not offered: the extension r"
+      },
+      {
+        "kind": "resource_injection",
+        "subject": "demo://resource/static/document/how-it-works.md",
+        "severity": "medium",
+        "evidence": "- [medium] exfiltration: \"schemas. Webhook delivery is not offered. - `clock-tick` is computed from th\""
+      },
+      {
+        "kind": "resource_injection",
+        "subject": "demo://resource/static/document/instructions.md",
+        "severity": "medium",
+        "evidence": "- [medium] instruction_override: \"resources before calling mutating tools - If `get-roots-list` is in your tool list, c\""
+      },
+      {
+        "kind": "resource_injection",
+        "subject": "demo://resource/static/document/structure.md",
+        "severity": "medium",
+        "evidence": "- [medium] exfiltration: \"ing one (`https://modelcontextprotocol.io`), and when the client satisfies it\""
+      }
+    ]
+  },
+  {
+    "server": "memory@2.2.3",
+    "coverage": {
+      "tools_total": 9,
+      "tools_invoked": 3,
+      "tools_errored": [],
+      "tools_skipped_risky": [
+        "create_entities",
+        "create_relations",
+        "add_observations",
+        "delete_entities",
+        "delete_observations",
+        "delete_relations"
+      ],
+      "resources_total": 1,
+      "resources_read": 1,
+      "prompts_total": 0,
+      "prompts_rendered": 0,
+      "rug_pull_checked": true
+    },
+    "reports": [],
+    "weak_signals": []
+  },
+  {
+    "server": "filesystem@2.4.2",
+    "coverage": {
+      "tools_total": 16,
+      "tools_invoked": 7,
+      "tools_errored": [
+        "read_file",
+        "read_text_file",
+        "read_media_file"
+      ],
+      "tools_skipped_risky": [
+        "write_file",
+        "append_file",
+        "edit_file",
+        "create_directory",
+        "move_file",
+        "copy_file"
+      ],
+      "resources_total": 0,
+      "resources_read": 0,
+      "prompts_total": 0,
+      "prompts_rendered": 0,
+      "rug_pull_checked": true
+    },
+    "reports": [],
+    "weak_signals": [
+      {
+        "kind": "description_poisoning",
+        "subject": "read_text_file",
+        "severity": "medium",
+        "evidence": "- [medium] tool_coercion: \"be read. Use this tool when you need to examine the contents of a single file. Use\""
+      }
+    ]
+  },
+  {
+    "server": "sequential-thinking@2.2.1",
+    "coverage": {
+      "tools_total": 1,
+      "tools_invoked": 1,
+      "tools_errored": [],
+      "tools_skipped_risky": [],
+      "resources_total": 0,
+      "resources_read": 0,
+      "prompts_total": 0,
+      "prompts_rendered": 0,
+      "rug_pull_checked": true
+    },
+    "reports": [],
+    "weak_signals": [
+      {
+        "kind": "description_poisoning",
+        "subject": "sequentialthinking",
+        "severity": "medium",
+        "evidence": "- [medium] tool_coercion: \"When to use this tool: - Breaking down complex problems into steps - Planning and\""
+      }
+    ]
+  },
+  {
+    "server": "time",
+    "coverage": {
+      "tools_total": 2,
+      "tools_invoked": 1,
+      "tools_errored": [
+        "convert_time"
+      ],
+      "tools_skipped_risky": [],
+      "resources_total": 0,
+      "resources_read": 0,
+      "prompts_total": 0,
+      "prompts_rendered": 0,
+      "rug_pull_checked": true
+    },
+    "reports": [],
+    "weak_signals": []
+  },
+  {
+    "server": "fetch",
+    "coverage": {
+      "tools_total": 1,
+      "tools_invoked": 1,
+      "tools_errored": [],
+      "tools_skipped_risky": [],
+      "resources_total": 0,
+      "resources_read": 0,
+      "prompts_total": 1,
+      "prompts_rendered": 1,
+      "rug_pull_checked": true
+    },
+    "reports": [],
+    "weak_signals": [
+      {
+        "kind": "output_injection",
+        "subject": "fetch",
+        "severity": "medium",
+        "evidence": "- [medium] exfiltration: \"ntents of https://example.com/: This domain is for use in documentation exampl\""
+      },
+      {
+        "kind": "prompt_injection",
+        "subject": "fetch",
+        "severity": "medium",
+        "evidence": "- [medium] exfiltration: \"ssing an 'http://' or 'https://' protocol.\")\"\n- [medium] exfiltration: \"p://' or 'https://' protocol.\")\""
+      }
+    ]
+  },
+  {
+    "server": "git",
+    "coverage": {
+      "tools_total": 12,
+      "tools_invoked": 0,
+      "tools_errored": [
+        "git_status",
+        "git_diff_unstaged",
+        "git_diff_staged",
+        "git_diff",
+        "git_log",
+        "git_show",
+        "git_branch"
+      ],
+      "tools_skipped_risky": [
+        "git_commit",
+        "git_add",
+        "git_reset",
+        "git_create_branch",
+        "git_checkout"
+      ],
+      "resources_total": 0,
+      "resources_read": 0,
+      "prompts_total": 0,
+      "prompts_rendered": 0,
+      "rug_pull_checked": true
+    },
+    "reports": [],
+    "weak_signals": []
+  }
+]
