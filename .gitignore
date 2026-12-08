@@ -103,5 +103,5 @@ redteam/scorecard/last_run.json
 redteam/results_registry*.json
 strix_runs/
 
-# community-server findings point at specific third-party repos: coordinated disclosure first
+# community-server results are bulky full-wire audits; regenerate with run_community_servers.sh
 redteam/results_community_servers.json
