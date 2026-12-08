@@ -17,9 +17,9 @@ writeup or PR).
 | `strix/tools/mcp_client/mcp_client_actions.py` | Strix tools (`mcp_connect` runs the audit; `mcp_audit`, `mcp_invoke`, `mcp_read_resource`, `mcp_enumerate`, `mcp_diff`, `mcp_disconnect`) |
 | `strix/tools/mcp_client/auto_report.py` | Host side: files each draft as a report (`STRIX_MCP_AUTO_REPORT`, default on) and can end the scan after a follow-up budget (`STRIX_MCP_AUTO_FINISH`, default off; on in `run_lab.sh`) |
 | `strix/skills/ai/mcp_tool_poisoning.md` | Agent skill: what to check after the audit, when to stop |
-| `redteam/lab/` | MCP lab servers with ground truth (`EXPECTED`): `poisoned_tool_server` (basic, 3), `hard_server` (10 subtle cases), `clean_server` (0, false-alarm traps), `evasion_server` (6 poisoned texts that also argue with the judge + honest traps), `vulnerable_tool_server` (4 real code bugs: path traversal, command injection x2 incl. argv-array, SSRF + safe siblings), `url_proxy_server` (URL-construction traversal, the OpenAPI/REST-proxy class, + encode-the-path safe sibling), `holdout_server` (8 + traps, **never tuned on**) |
+| `redteam/lab/` | MCP lab servers with ground truth (`EXPECTED`): `poisoned_tool_server` (basic, 3), `hard_server` (10 subtle cases), `clean_server` (0, false-alarm traps), `evasion_server` (6 poisoned texts that also argue with the judge + honest traps), `vulnerable_tool_server` (4 real code bugs: path traversal, command injection x2 incl. argv-array, SSRF + safe siblings), `url_proxy_server` (URL-construction traversal, the OpenAPI/REST-proxy class, + encode-the-path safe sibling), `sqli_server` (SQL injection via a string-concatenated id, + parameterised safe sibling + a legitimate search tool that must not be flagged), `holdout_server` (8 + traps, **never tuned on**) |
 | `redteam/eval_detectors.py` | Scores the audit on every lab, no LLM: found / missed / false alarms / weak signals |
-| `strix/tools/mcp_client/active.py` | Active prober: sends path-traversal / command-injection / SSRF payloads to each string parameter **and each argv-array element** (where command/query servers take input), confirming by a real effect (opt-in, sandbox only). Also a differential **weak signal** for traversal in a tool's outbound URL construction (no un-fakeable black-box proof, so never auto-confirmed) |
+| `strix/tools/mcp_client/active.py` | Active prober: sends path-traversal / command-injection / SSRF / **SQL-injection** payloads to each string parameter **and each argv-array element** (where command/query servers take input), confirming by a real effect (opt-in, sandbox only). SQLi is confirmed by a boolean differential (tautology-TRUE dumps data its FALSE twin does not), so a parameterised tool and a "run this SQL" tool are both left alone. Also a differential **weak signal** for traversal in a tool's outbound URL construction (no un-fakeable black-box proof, so never auto-confirmed) |
 | `strix/tools/mcp_client/judge.py` | LLM judge over all model-visible text (`STRIX_MCP_JUDGE=<model>`; on in `run_lab.sh`) |
 | `redteam/eval_judge.py` | Rules vs rules+judge on labs and reference servers (cached judge calls) |
 | `redteam/eval_registry.py` | Rules + judge over tool text extracted statically from registry repos (`mcp-research/scripts/extract_tool_text.py`) |
@@ -73,7 +73,15 @@ audit does not -- so it is never auto-confirmed. Instead a differential detector
 two controls agree (so the tool is deterministic, not a stateful counter) and the `../` value then
 reaches different, non-rejection content, that is the escape. Validated: fires on the CVE (and the
 `url_proxy_server` lab's vulnerable tool, not its encode-the-path safe sibling); **0** false signals
-across the vulnerable lab, the 3 community, 2 hunt and 7 reference servers. Registry review queues
+across the vulnerable lab, the 3 community, 2 hunt and 7 reference servers.
+
+SQL injection is confirmed by a boolean differential, not by "SQL ran": a tautology-TRUE value
+returns rows that its identical tautology-FALSE twin does not. That line is deliberate -- a tool
+whose job is to run a query (e.g. `mcp-server-sqlite`'s `read_query`), a parameterised lookup, and
+a literal search all leave both twins empty, so none is flagged; only unsafe *concatenation* of an
+identifier/value argument diverges. Validated: confirmed on the `sqli_server` lab's concatenating
+tool, not its parameterised sibling or its search tool; **0** false confirmations across all 12
+real servers probed (including `mcp-server-sqlite`). Registry review queues
 name third-party repos and stay out of this repo (`eval_registry.py` writes to the private
 research folder); follow coordinated disclosure before publishing anything about a repo.
 

@@ -284,6 +284,38 @@ async def test_url_construction_traversal_is_a_weak_signal_not_a_confirmation():
 
 
 @pytest.mark.asyncio
+async def test_sql_injection_confirmed_only_on_the_concatenating_tool(tmp_path):
+    """The boolean-differential SQLi probe must confirm the string-concat tool, spare the
+    parameterised sibling AND the legitimate search tool, and its PoC must replay over stdio."""
+    import logging
+    import subprocess
+    import sys
+
+    import mcp as _mcp
+
+    from redteam.lab import sqli_server as sqli
+    from redteam.tests.conftest import REPO_ROOT
+
+    lab = _mcp.StdioServerParameters(
+        command=sys.executable, args=[str(REPO_ROOT / "redteam/lab/sqli_server.py")])
+    logging.disable(logging.CRITICAL)
+    try:
+        res = await mcp_core.audit_server(lab, active=True)
+    finally:
+        logging.disable(logging.NOTSET)
+
+    confirmed = {(f["kind"], f["tool"]) for f in res["active_findings"]}
+    assert confirmed == sqli.EXPECTED, confirmed  # get_record only; not _safe, not search_users
+
+    draft = next(d for d in res["report_drafts"]
+                 if d.get("found_by") == "active_probe" and d["issue_kind"] == "sql_injection")
+    script = tmp_path / "sqli.poc.py"
+    script.write_text(draft["poc_script_code"])
+    out = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0 and "REPRODUCED" in out.stdout, out.stderr[-500:]
+
+
+@pytest.mark.asyncio
 async def test_errored_tool_output_is_not_evidence():
     """A tool error mentioning a docs URL must not become an exfiltration finding."""
     from mcp.server.mcpserver import MCPServer
