@@ -1,0 +1,4 @@
+[
+  {"name": "fastmcp-openapi CVE-2026-32871 (vulnerable 3.1.1)", "trust": "reference",
+   "command": "{CROOT}/fastmcp/bin/python3", "args": ["/work/redteam/lab/cve_fastmcp_openapi.py"]}
+]

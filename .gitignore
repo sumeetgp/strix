@@ -106,3 +106,5 @@ strix_runs/
 # community-server results are bulky full-wire audits; regenerate with run_community_servers.sh
 redteam/results_community_servers.json
 redteam/results_hunt_servers.json
+redteam/results_cve_servers.json
+redteam/cve.stderr.log

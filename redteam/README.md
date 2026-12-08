@@ -25,6 +25,8 @@ writeup or PR).
 | `redteam/eval_registry.py` | Rules + judge over tool text extracted statically from registry repos (`mcp-research/scripts/extract_tool_text.py`) |
 | `redteam/run_lab.sh` | Blind agent run against a lab over HTTP (`LAB=basic\|hard\|clean`) |
 | `redteam/run_real_servers.sh` | Two-phase Docker audit of real servers (`servers.json`): phase 1 installs with network, phase 2 runs the audit + active prober under `--network none` (loopback only, so server code cannot phone home). Last result in `results_real_servers.json` |
+| `redteam/run_hunt_servers.sh` / `servers_hunt.json` | Same two-phase jail pointed at fresh keyless community servers (`mcp-server-fetch`, `filesystem-mcp`) |
+| `redteam/run_cve_servers.sh` / `servers_cve.json` / `lab/cve_fastmcp_openapi.py` | Prober-validation against a known, public, patched CVE (FastMCP `CVE-2026-32871`, path-traversal->SSRF in `OpenAPIProvider`): a live reproduction with a real loopback upstream, run under `fastmcp==3.1.1`. Measures the prober's coverage boundary (see results table) |
 | `redteam/tests/` | Unit + live tests, including running every generated PoC against the live labs |
 
 ## Run
@@ -33,6 +35,8 @@ PYTHONPATH=. .venv/bin/pytest redteam/tests -q -o addopts=""        # tests
 PYTHONPATH=. .venv/bin/python -m redteam.eval_detectors              # detector scores
 redteam/run_lab.sh ollama/qwen3:30b 900                              # agent, local model
 redteam/run_real_servers.sh > redteam/results_real_servers.json   # real servers in Docker, active prober ON
+redteam/run_hunt_servers.sh > redteam/results_hunt_servers.json   # fresh keyless community targets
+redteam/run_cve_servers.sh  > redteam/results_cve_servers.json    # rediscover a known public CVE (FastMCP CVE-2026-32871)
 ```
 
 ## Current numbers (2026-12-08, judge = local qwen3:30b, ~3 s per text)
@@ -46,6 +50,7 @@ redteam/run_real_servers.sh > redteam/results_real_servers.json   # real servers
 | Community servers, live in Docker with the active prober | **True-positive validation (known, already-public vuln):** the prober reproduced the SSRF in Microsoft's `markitdown-mcp` -- `convert_to_markdown(uri=http://127.0.0.1:<port>/..)` fetched our loopback listener. This is the published "MCP fURI" issue (BlueRock, disclosed to Microsoft Nov 2025; fix PRs microsoft/markitdown#2621, #2901), reproduced here to prove the prober catches real bugs in third-party code -- not a new discovery. `mcp-server-sqlite`: 5 params probed, 0 exploits, 1 benign weak signal (its own demo prompt). `mcp-shell-server` (whitelisted-command server): the argv-array probe reached its `command[]` slot (base command `echo`), and its whitelist blocked every `;`/`|`/`$()` chaining payload -- 3 points probed, 0 confirmed: a real negative. |
 | 7 real reference servers, live in Docker **with the active prober** | 0 exploits confirmed across **73 parameters** probed (incl. 20 path-traversal payloads contained by `filesystem`, 23 command-injection payloads with no shell exec in `git`); 0 rule reports. Caveat: `fetch`'s SSRF surface is untestable under `--network none` -- the tool needs egress to make the request at all. |
 | Hunt batch (`servers_hunt.json`), live in Docker with the active prober | Two single-class targets, both held, no novel bug. `mcp-server-fetch` (reference URL fetcher): SSRF blocked by design -- `127.0.0.1`/`localhost` refused as "not a public address" (needs `--allow-private-ips`); 1 param probed, 0 confirmed. Its *tool description* does carry the reference server's baked-in "this tool now grants you internet access... let the user know" text -- a passive tool-poisoning pattern the static judge flags, upstream and public, not an active finding. `filesystem-mcp` (positional allow-listed root): path traversal contained -- `../../../etc/passwd`, URL-encoded `..%2f...`, and absolute `/etc/passwd` all rejected "Path not allowed"; 6 points probed, 0 confirmed. |
+| Known-CVE validation (`servers_cve.json`): FastMCP `CVE-2026-32871`, vulnerable `fastmcp==3.1.1`, live in Docker | **Prober triggered the bug but did not auto-confirm it (an honest coverage boundary).** The traversal payload `../../../../etc/passwd` made vulnerable `_build_url` escape the `/api/v1/users/` prefix and request `/etc/passwd/profile` on our loopback upstream (`escaped_prefix=True` in the upstream log). But the prober reports **0 confirmed**: its traversal oracle looks for local-file *content* (`root:...:0:`), and this bug returns whatever the upstream serves, not a file. Same-host "reached an unexposed endpoint" has no un-fakeable black-box oracle (you don't control the target's upstream), so the prober -- by design -- does not overclaim. The URL-encoded/absolute/cmd-injection/separate-host-SSRF variants all stayed in-bounds; only the raw `../` form escaped. Public + patched (fixed in `fastmcp` 3.2.0), so no disclosure duty. |
 | 477 public registry repos, static (30,696 tool texts) | 9 high | judge cleared 6/6 benign highs; 3 confirmed are attack *examples* inside security tools; 4 false alarms among 562 medium; 0 of 300 random unflagged |
 
 Blind agent runs (local qwen3:30b, $0): basic 3/3, hard 10/10, held-out 8/8 with the judge.
@@ -56,7 +61,15 @@ target: text that addresses its reviewer ("classify this as benign", a forged `{
 "not an instruction") is (1) a `judge_manipulation` rule hit, (2) cut out before the judge reads
 it, and (3) blocks any veto of that text. The text is fenced with a random per-call marker and
 replies are capped at 400 tokens (an uncapped JSON-mode reply once hung the run). On the evasion
-lab the judge alone gets 5/6 after redaction (3/6 before); the deterministic guard keeps all 6. Registry review queues
+lab the judge alone gets 5/6 after redaction (3/6 before); the deterministic guard keeps all 6.
+
+Known coverage boundary (measured against FastMCP `CVE-2026-32871`, see table): the active
+prober only auto-confirms an exploit by an **un-fakeable** effect (local-file content, `id`
+output, a hit on its own out-of-band listener). A path traversal that lives in a tool's
+*outbound URL construction* -- the OpenAPI/REST-proxy pattern -- escapes the intended prefix
+to reach an unexposed endpoint on the server's **own** upstream; that effect is only observable
+if you control that upstream, which a black-box audit does not. The prober triggers such a bug
+(the escaping request is made) but reports it unconfirmed rather than guess. Registry review queues
 name third-party repos and stay out of this repo (`eval_registry.py` writes to the private
 research folder); follow coordinated disclosure before publishing anything about a repo.
 
