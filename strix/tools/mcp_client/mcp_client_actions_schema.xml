@@ -50,6 +50,9 @@
       <parameter name="allow_risky" type="boolean" required="false">
         <description>Also invoke tools whose names suggest side effects. Default false. Only for disposable servers you own.</description>
       </parameter>
+      <parameter name="active" type="boolean" required="false">
+        <description>Also send path-traversal / command-injection / SSRF payloads to each tool parameter and confirm exploitation by a real effect (adds path_traversal/command_injection/ssrf report_drafts). Default false. This executes exploits against the target: only for a sandboxed server you are authorised to break, and the host must also have set STRIX_MCP_ACTIVE_PROBE=1 or the call is refused.</description>
+      </parameter>
     </parameters>
     <returns type="Dict[str, Any]">
       <description>report_drafts (one per issue: title, description, impact, target, technical_analysis, poc_description, poc_script_code, remediation_steps, endpoint, method, CVSS letters), weak_signals, findings, tool_results, resource_results, rug_pull, coverage, skipped, highest_severity, success</description>

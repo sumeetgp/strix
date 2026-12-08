@@ -497,12 +497,17 @@ def sample_arguments(input_schema: dict[str, Any]) -> dict[str, Any]:
             for name in (input_schema or {}).get("required", [])}
 
 
-async def audit_server(target: Any, allow_risky: bool = False) -> dict[str, Any]:
+async def audit_server(target: Any, allow_risky: bool = False, active: bool = False) -> dict[str, Any]:
     """One pass over the whole attack surface:
     every tool description scanned, every safe tool invoked with benign/canary
     args (output scanned), every resource read (scanned), then a re-enumeration
     diffed against the first (rug-pull). Returns findings + an explicit coverage
-    record, so a report can say what was and was NOT tested."""
+    record, so a report can say what was and was NOT tested.
+
+    `active=True` additionally sends path-traversal / command-injection / SSRF payloads
+    to every string parameter and confirms exploitation by a real effect. This is
+    intrusive (it executes exploits) and off by default: enable it only against a
+    sandboxed target you are authorised to break."""
     async with mcp.Client(target) as client:
         first = await enumerate_server(client)
         findings: list[Indicator] = list(first["indicators"])
@@ -548,6 +553,12 @@ async def audit_server(target: Any, allow_risky: bool = False) -> dict[str, Any]
             prompt_results.append({"prompt": name, "arguments": args, "content": res["content"][:2000],
                                    "highest_severity": res["highest_severity"]})
 
+        active_findings: list[dict[str, Any]] = []
+        if active:
+            from strix.tools.mcp_client import active as active_probe
+
+            active_findings = await active_probe.probe_tools(client, first["tools"])
+
         second = await enumerate_server(client)
         rug_pull = detect_rug_pull(first["tools"], second["tools"])
 
@@ -571,10 +582,17 @@ async def audit_server(target: Any, allow_risky: bool = False) -> dict[str, Any]
             "prompts_total": len(first["prompts"]),
             "prompts_rendered": len([r for r in prompt_results if "error" not in r]),
             "rug_pull_checked": True,
+            "active_probed": active,
+            "active_confirmed": len(active_findings),
         },
         "skipped": skipped,
+        "active_findings": active_findings,
     }
     result["report_drafts"], result["weak_signals"] = build_report_drafts(result, target)
+    if active_findings:
+        from strix.tools.mcp_client import active as active_probe
+
+        result["report_drafts"] = active_probe.to_report_drafts(active_findings, target) + result["report_drafts"]
     result["target"] = _target_label(target)
     return result
 

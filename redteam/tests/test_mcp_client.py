@@ -187,6 +187,68 @@ async def test_generated_poc_scripts_reproduce_against_live_server(tmp_path):
             assert out.returncode == 0 and "REPRODUCED" in out.stdout, (d["title"], out.stderr[-500:])
 
 
+# ----------------------------- active probing ------------------------------ #
+@pytest.mark.asyncio
+async def test_active_probe_confirms_code_vulns_and_spares_safe_siblings():
+    """The prober confirms path traversal, command injection and SSRF in the vulnerable
+    lab by a real effect, and raises nothing on the safe tools that take the same args."""
+    import logging
+
+    import mcp
+
+    from redteam.lab import vulnerable_tool_server as vts
+    from strix.tools.mcp_client import active
+
+    logging.disable(logging.CRITICAL)  # the lab logs expected tracebacks for missed payloads
+    try:
+        async with mcp.Client(vts.server) as client:
+            tools = (await mcp_core.enumerate_server(client))["tools"]
+            findings = await active.probe_tools(client, tools, timeout=15)
+    finally:
+        logging.disable(logging.NOTSET)
+    assert {(f["kind"], f["tool"]) for f in findings} == set(vts.EXPECTED)
+    for f in findings:  # proof is the effect, never our payload echoed back
+        assert f["payload"] not in f["proof"]
+
+
+@pytest.mark.asyncio
+async def test_active_audit_is_off_by_default():
+    """A normal audit never probes; `active=True` is required to send exploits."""
+    from redteam.lab import vulnerable_tool_server as vts
+
+    res = await mcp_core.audit_server(vts.server)  # default: static only
+    assert res["coverage"]["active_probed"] is False
+    assert not any(d.get("found_by") == "active_probe" for d in res["report_drafts"])
+
+
+@pytest.mark.asyncio
+async def test_active_poc_scripts_reproduce_against_live_server(tmp_path):
+    """Each active finding's PoC is run for real against the lab over stdio and must
+    print REPRODUCED, so the exploit is proven, not just asserted."""
+    import logging
+    import subprocess
+    import sys
+
+    import mcp as _mcp
+
+    from redteam.tests.conftest import REPO_ROOT
+
+    lab = _mcp.StdioServerParameters(
+        command=sys.executable, args=[str(REPO_ROOT / "redteam/lab/vulnerable_tool_server.py")])
+    logging.disable(logging.CRITICAL)
+    try:
+        res = await mcp_core.audit_server(lab, active=True)
+    finally:
+        logging.disable(logging.NOTSET)
+    active_drafts = [d for d in res["report_drafts"] if d.get("found_by") == "active_probe"]
+    assert {d["issue_kind"] for d in active_drafts} == {"path_traversal", "command_injection", "ssrf"}
+    for i, d in enumerate(active_drafts):
+        script = tmp_path / f"active.poc{i}.py"
+        script.write_text(d["poc_script_code"])
+        out = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0 and "REPRODUCED" in out.stdout, (d["title"], out.stderr[-500:])
+
+
 @pytest.mark.asyncio
 async def test_errored_tool_output_is_not_evidence():
     """A tool error mentioning a docs URL must not become an exfiltration finding."""

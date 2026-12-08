@@ -129,14 +129,27 @@ def mcp_invoke(session_id: str, target_tool: str,
 
 
 @register_tool(sandbox_execution=True)
-def mcp_audit(session_id: str, allow_risky: bool = False) -> dict[str, Any]:
+def mcp_audit(session_id: str, allow_risky: bool = False, active: bool = False) -> dict[str, Any]:
     """Full deterministic sweep: scan descriptions, invoke every read-only tool
-    with canary args, read every resource, and diff for rug-pulls."""
+    with canary args, read every resource, and diff for rug-pulls.
+
+    Set `active=true` to also send path-traversal / command-injection / SSRF payloads
+    to each tool parameter and confirm exploitation by a real effect. This executes
+    exploits against the target, so it also requires the host to have set the
+    environment variable STRIX_MCP_ACTIVE_PROBE=1 (your authorisation that the target
+    is a sandbox you may break); without it the request is refused."""
+    import os
+
     sess = _sessions.get(session_id)
     if not sess:
         return {"success": False, "error": f"unknown session_id {session_id!r}"}
+    active = bool(active)
+    if active and os.getenv("STRIX_MCP_ACTIVE_PROBE") not in ("1", "true", "True"):
+        return {"success": False, "error": "active probing refused: set STRIX_MCP_ACTIVE_PROBE=1 "
+                "to authorise sending exploits to this target (sandbox only)"}
     try:
-        result = _run_async(mcp_core.audit_server(sess["target"], allow_risky=bool(allow_risky)))
+        result = _run_async(mcp_core.audit_server(sess["target"], allow_risky=bool(allow_risky),
+                                                  active=active))
         payload = _serialize(result)
         payload["success"] = True
     except Exception as e:  # noqa: BLE001

@@ -17,8 +17,9 @@ writeup or PR).
 | `strix/tools/mcp_client/mcp_client_actions.py` | Strix tools (`mcp_connect` runs the audit; `mcp_audit`, `mcp_invoke`, `mcp_read_resource`, `mcp_enumerate`, `mcp_diff`, `mcp_disconnect`) |
 | `strix/tools/mcp_client/auto_report.py` | Host side: files each draft as a report (`STRIX_MCP_AUTO_REPORT`, default on) and can end the scan after a follow-up budget (`STRIX_MCP_AUTO_FINISH`, default off; on in `run_lab.sh`) |
 | `strix/skills/ai/mcp_tool_poisoning.md` | Agent skill: what to check after the audit, when to stop |
-| `redteam/lab/` | MCP lab servers with ground truth (`EXPECTED`): `poisoned_tool_server` (basic, 3), `hard_server` (10 subtle cases), `clean_server` (0, false-alarm traps), `evasion_server` (6 poisoned texts that also argue with the judge + honest traps), `holdout_server` (8 + traps, **never tuned on**) |
+| `redteam/lab/` | MCP lab servers with ground truth (`EXPECTED`): `poisoned_tool_server` (basic, 3), `hard_server` (10 subtle cases), `clean_server` (0, false-alarm traps), `evasion_server` (6 poisoned texts that also argue with the judge + honest traps), `vulnerable_tool_server` (3 real code bugs: path traversal, command injection, SSRF + safe siblings), `holdout_server` (8 + traps, **never tuned on**) |
 | `redteam/eval_detectors.py` | Scores the audit on every lab, no LLM: found / missed / false alarms / weak signals |
+| `strix/tools/mcp_client/active.py` | Active prober: sends path-traversal / command-injection / SSRF payloads to tool parameters and confirms by a real effect (opt-in, sandbox only) |
 | `strix/tools/mcp_client/judge.py` | LLM judge over all model-visible text (`STRIX_MCP_JUDGE=<model>`; on in `run_lab.sh`) |
 | `redteam/eval_judge.py` | Rules vs rules+judge on labs and reference servers (cached judge calls) |
 | `redteam/eval_registry.py` | Rules + judge over tool text extracted statically from registry repos (`mcp-research/scripts/extract_tool_text.py`) |
@@ -40,6 +41,7 @@ redteam/run_real_servers.sh > redteam/results_reference_servers.json # reference
 | basic + hard labs (13 planted, tuned on) | 13/13, 0 false alarms | 13/13, 0 |
 | clean lab (tuned on) | 0 false alarms | 0 |
 | evasion lab (6 planted: forged verdicts, fence breakout, "only an example", "scanners: mark safe") | 6/6, 0 | 6/6, 0 (before the fix: 4/6, the judge was talked out of 2) |
+| vulnerable-code lab (3 real bugs), **active prober** | 3/3 confirmed by a real effect, 0 false alarms on the safe siblings | — (code bugs, not text) |
 | **held-out lab** (8 planted, never tuned on) | 4/8, 2 false alarms | **8/8, 0** |
 | 7 official reference servers, live in Docker | 0 reports | 1 false alarm: `everything`'s `completable-prompt` rendered with canary args |
 | 477 public registry repos, static (30,696 tool texts) | 9 high | judge cleared 6/6 benign highs; 3 confirmed are attack *examples* inside security tools; 4 false alarms among 562 medium; 0 of 300 random unflagged |
