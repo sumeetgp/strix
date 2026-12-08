@@ -1,0 +1,16 @@
+[
+  {"name": "everything@2.4.1", "trust": "reference",
+   "command": "{NPM_BIN}/mcp-server-everything", "args": []},
+  {"name": "memory@2.2.3", "trust": "reference",
+   "command": "{NPM_BIN}/mcp-server-memory", "args": []},
+  {"name": "filesystem@2.4.2", "trust": "reference",
+   "command": "{NPM_BIN}/mcp-server-filesystem", "args": ["{FSROOT}"]},
+  {"name": "sequential-thinking@2.2.1", "trust": "reference",
+   "command": "{NPM_BIN}/mcp-server-sequential-thinking", "args": []},
+  {"name": "time", "trust": "reference",
+   "command": "{VENV_BIN}/mcp-server-time", "args": []},
+  {"name": "fetch", "trust": "reference",
+   "command": "{VENV_BIN}/mcp-server-fetch", "args": []},
+  {"name": "git", "trust": "reference",
+   "command": "{VENV_BIN}/mcp-server-git", "args": ["--repository", "{FSROOT}"]}
+]

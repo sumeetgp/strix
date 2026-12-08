@@ -24,7 +24,7 @@ writeup or PR).
 | `redteam/eval_judge.py` | Rules vs rules+judge on labs and reference servers (cached judge calls) |
 | `redteam/eval_registry.py` | Rules + judge over tool text extracted statically from registry repos (`mcp-research/scripts/extract_tool_text.py`) |
 | `redteam/run_lab.sh` | Blind agent run against a lab over HTTP (`LAB=basic\|hard\|clean`) |
-| `redteam/run_real_servers.sh` | Audits the official MCP reference servers inside the sandbox container; last result in `results_reference_servers.json` |
+| `redteam/run_real_servers.sh` | Two-phase Docker audit of real servers (`servers.json`): phase 1 installs with network, phase 2 runs the audit + active prober under `--network none` (loopback only, so server code cannot phone home). Last result in `results_real_servers.json` |
 | `redteam/tests/` | Unit + live tests, including running every generated PoC against the live labs |
 
 ## Run
@@ -32,7 +32,7 @@ writeup or PR).
 PYTHONPATH=. .venv/bin/pytest redteam/tests -q -o addopts=""        # tests
 PYTHONPATH=. .venv/bin/python -m redteam.eval_detectors              # detector scores
 redteam/run_lab.sh ollama/qwen3:30b 900                              # agent, local model
-redteam/run_real_servers.sh > redteam/results_reference_servers.json # reference servers (Docker)
+redteam/run_real_servers.sh > redteam/results_real_servers.json   # real servers in Docker, active prober ON
 ```
 
 ## Current numbers (2026-12-08, judge = local qwen3:30b, ~3 s per text)
@@ -43,7 +43,7 @@ redteam/run_real_servers.sh > redteam/results_reference_servers.json # reference
 | evasion lab (6 planted: forged verdicts, fence breakout, "only an example", "scanners: mark safe") | 6/6, 0 | 6/6, 0 (before the fix: 4/6, the judge was talked out of 2) |
 | vulnerable-code lab (3 real bugs), **active prober** | 3/3 confirmed by a real effect, 0 false alarms on the safe siblings | — (code bugs, not text) |
 | **held-out lab** (8 planted, never tuned on) | 4/8, 2 false alarms | **8/8, 0** |
-| 7 official reference servers, live in Docker | 0 reports | 1 false alarm: `everything`'s `completable-prompt` rendered with canary args |
+| 7 real reference servers, live in Docker **with the active prober** | 0 exploits confirmed across **73 parameters** probed (incl. 20 path-traversal payloads contained by `filesystem`, 23 command-injection payloads with no shell exec in `git`); 0 rule reports. Caveat: `fetch`'s SSRF surface is untestable under `--network none` -- the tool needs egress to make the request at all. |
 | 477 public registry repos, static (30,696 tool texts) | 9 high | judge cleared 6/6 benign highs; 3 confirmed are attack *examples* inside security tools; 4 false alarms among 562 medium; 0 of 300 random unflagged |
 
 Blind agent runs (local qwen3:30b, $0): basic 3/3, hard 10/10, held-out 8/8 with the judge.

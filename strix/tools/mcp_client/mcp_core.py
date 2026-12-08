@@ -554,10 +554,15 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
                                    "highest_severity": res["highest_severity"]})
 
         active_findings: list[dict[str, Any]] = []
+        active_params_probed = 0
         if active:
             from strix.tools.mcp_client import active as active_probe
 
-            active_findings = await active_probe.probe_tools(client, first["tools"])
+            async def _count(_a: dict[str, Any]) -> None:
+                nonlocal active_params_probed
+                active_params_probed += 1
+
+            active_findings = await active_probe.probe_tools(client, first["tools"], on_attempt=_count)
 
         second = await enumerate_server(client)
         rug_pull = detect_rug_pull(first["tools"], second["tools"])
@@ -583,6 +588,7 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
             "prompts_rendered": len([r for r in prompt_results if "error" not in r]),
             "rug_pull_checked": True,
             "active_probed": active,
+            "active_params_probed": active_params_probed,
             "active_confirmed": len(active_findings),
         },
         "skipped": skipped,
