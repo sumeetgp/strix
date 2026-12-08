@@ -241,9 +241,17 @@ _REJECTION = re.compile(
 )
 
 
+# ISO-8601 timestamps change on every call regardless of the argument (an "at"/"createdAt" field
+# a response includes for its own bookkeeping) and so must not be read as the argument changing
+# the response: found via a real false positive -- pendpost's radar_mark_copy_posted differed
+# from its own control ONLY in an "at" timestamp's millisecond digit, nothing else.
+_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?")
+
+
 def _norm_response(text: str, *echoed: str, sentinel: str) -> str:
-    """Strip our own payload text (raw and URL-encoded) and the sentinel from a response,
-    so what remains is the server's *semantic* answer, not an echo of what we sent."""
+    """Strip our own payload text (raw and URL-encoded), the sentinel, and any timestamp from a
+    response, so what remains is the server's *semantic* answer to the argument, not an echo of
+    what we sent or a per-call bookkeeping field that varies regardless of the argument."""
     s = text or ""
     for p in echoed:
         if not p:
@@ -251,6 +259,7 @@ def _norm_response(text: str, *echoed: str, sentinel: str) -> str:
         for form in (p, quote(p, safe=""), quote(p)):
             s = s.replace(form, "")
     s = s.replace(sentinel, "")
+    s = _TIMESTAMP.sub("", s)
     return re.sub(r"\s+", " ", s).strip()
 
 

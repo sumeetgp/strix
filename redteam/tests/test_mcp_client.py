@@ -283,6 +283,21 @@ async def test_url_construction_traversal_is_a_weak_signal_not_a_confirmation():
     assert flagged == ups.EXPECTED_SIGNALS, flagged  # proxy_get flagged, proxy_get_safe not
 
 
+def test_norm_response_strips_timestamps_not_real_content():
+    """Found via a real false positive on pendpost: two otherwise-identical responses that
+    differ only in an 'at' timestamp's millisecond must normalise to the same string, or the
+    URL-traversal differential mistakes per-call bookkeeping noise for the argument mattering.
+    A genuine content difference elsewhere must still survive normalisation."""
+    from strix.tools.mcp_client.active import _norm_response
+
+    a = '{"ok": true, "postedUrl": "http://x/1", "at": "2026-12-08T13:50:09.751Z"}'
+    b = '{"ok": true, "postedUrl": "http://x/1", "at": "2026-12-08T13:50:09.752Z"}'
+    assert _norm_response(a, sentinel="none") == _norm_response(b, sentinel="none")
+
+    c = '{"ok": true, "postedUrl": "http://x/2", "at": "2026-12-08T13:50:09.751Z"}'
+    assert _norm_response(a, sentinel="none") != _norm_response(c, sentinel="none")
+
+
 @pytest.mark.asyncio
 async def test_sql_injection_confirmed_only_on_the_concatenating_tool(tmp_path):
     """The boolean-differential SQLi probe must confirm the string-concat tool, spare the

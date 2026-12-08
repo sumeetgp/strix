@@ -108,3 +108,4 @@ redteam/results_community_servers.json
 redteam/results_hunt_servers.json
 redteam/results_cve_servers.json
 redteam/cve.stderr.log
+redteam/results_sweep_servers.json

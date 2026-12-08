@@ -1,0 +1,10 @@
+[
+  {"name": "mcp-gitlab (npm)", "trust": "community",
+   "command": "{CROOT}/mcp-gitlab/node_modules/.bin/mcp-gitlab", "args": [],
+   "env": {"GITLAB_URL": "http://127.0.0.1:1/api/v4", "GITLAB_TOKEN": "dummy"}},
+  {"name": "godot-mcp (npm)", "trust": "community",
+   "command": "{CROOT}/godot-mcp/node_modules/.bin/godot-mcp", "args": []},
+  {"name": "pendpost (npm, local-first social ops)", "trust": "community",
+   "command": "{CROOT}/pendpost/node_modules/.bin/pendpost", "args": ["--stdio"],
+   "env": {"PENDPOST_ROOT": "/tmp/pendpost_root", "PENDPOST_MODE": "mock"}}
+]
