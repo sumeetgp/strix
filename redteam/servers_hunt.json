@@ -1,0 +1,6 @@
+[
+  {"name": "mcp-server-fetch (reference)", "trust": "community",
+   "command": "{CROOT}/fetch/bin/mcp-server-fetch", "args": []},
+  {"name": "filesystem-mcp (sandboxed root)", "trust": "community",
+   "command": "{CROOT}/fsmcp/bin/filesystem-mcp", "args": ["{FSROOT}/allowed"]}
+]
