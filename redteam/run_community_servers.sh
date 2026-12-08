@@ -32,6 +32,9 @@ docker run --rm --user root -v "$VOL:/opt/c" --entrypoint bash "$IMAGE" -c '
   python3 -m venv /opt/c/sqlite
   /opt/c/sqlite/bin/pip install -q "mcp<2" mcp-server-sqlite >/dev/null 2>&1 \
     && echo "# installed sqlite <- mcp-server-sqlite (mcp<2)" >&2 || echo "# INSTALL FAILED: sqlite" >&2
+  python3 -m venv /opt/c/shell
+  /opt/c/shell/bin/pip install -q mcp-shell-server >/dev/null 2>&1 \
+    && echo "# installed shell <- mcp-shell-server" >&2 || echo "# INSTALL FAILED: shell" >&2
   touch /opt/c/.done
 ' >&2
 
@@ -39,6 +42,7 @@ echo "# phase 2: auditing with --network none, active prober ON" >&2
 docker run --rm --network none \
   -v "$PWD:/work:ro" -v "$VOL:/opt/c:ro" \
   -e STRIX_MCP_ACTIVE_PROBE=1 -e STRIX_SERVERS_FILE=redteam/servers_community.json \
+  -e STRIX_PROBE_CMD_BASE=echo \
   -e CROOT=/opt/c -e FSROOT=/tmp/fsroot \
   --entrypoint bash "$IMAGE" -c '
     set -e

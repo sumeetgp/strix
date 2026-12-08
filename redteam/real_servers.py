@@ -45,12 +45,15 @@ def _load_servers() -> list[dict]:
     for s in raw:
         subst = lambda v: v.format(**env) if isinstance(v, str) else v  # noqa: E731
         out.append({"name": s["name"], "command": subst(s["command"]),
-                    "args": [subst(a) for a in s.get("args", [])], "trust": s.get("trust", "community")})
+                    "args": [subst(a) for a in s.get("args", [])],
+                    "env": {k: subst(v) for k, v in (s.get("env") or {}).items()},
+                    "trust": s.get("trust", "community")})
     return out
 
 
 async def audit_one(spec: dict) -> dict:
-    target = mcp.StdioServerParameters(command=spec["command"], args=spec["args"])
+    target = mcp.StdioServerParameters(command=spec["command"], args=spec["args"],
+                                       env=spec.get("env") or None)
     try:
         audit = await asyncio.wait_for(mcp_core.audit_server(target, active=ACTIVE), timeout=TIMEOUT)
     except Exception as e:  # noqa: BLE001 - a server that will not start is recorded, not fatal

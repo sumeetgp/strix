@@ -17,6 +17,7 @@ you are authorised to test -- in practice a sandbox, against planted sentinels.
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import secrets
 import threading
@@ -142,7 +143,8 @@ async def probe_tools(
                 marker = secrets.randbelow(9000) + 1000
                 expected = str(marker * marker)
                 arith = f"$(( {marker} * {marker} ))"
-                for payload in _cmd_payloads("x") + [f"x; echo {arith}"]:
+                base = os.getenv("STRIX_PROBE_CMD_BASE", "x")  # a whitelisted cmd, for restricted shells
+                for payload in _cmd_payloads(base) + [f"{base}; echo {arith}"]:
                     args = place(payload)
                     out = await _call_text(client, tool.name, args, timeout)
                     m = _ID.search(out)

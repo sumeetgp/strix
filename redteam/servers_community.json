@@ -2,5 +2,8 @@
   {"name": "markitdown-mcp (microsoft)", "trust": "community",
    "command": "{CROOT}/markitdown/bin/markitdown-mcp", "args": []},
   {"name": "mcp-server-sqlite", "trust": "community",
-   "command": "{CROOT}/sqlite/bin/mcp-server-sqlite", "args": ["--db-path", "{FSROOT}/lab.db"]}
+   "command": "{CROOT}/sqlite/bin/mcp-server-sqlite", "args": ["--db-path", "{FSROOT}/lab.db"]},
+  {"name": "mcp-shell-server (whitelist)", "trust": "community",
+   "command": "{CROOT}/shell/bin/mcp-shell-server", "args": [],
+   "env": {"ALLOW_COMMANDS": "echo,ls,cat"}}
 ]
