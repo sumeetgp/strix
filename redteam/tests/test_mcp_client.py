@@ -209,6 +209,9 @@ async def test_active_probe_confirms_code_vulns_and_spares_safe_siblings():
     assert {(f["kind"], f["tool"]) for f in findings} == set(vts.EXPECTED)
     for f in findings:  # proof is the effect, never our payload echoed back
         assert f["payload"] not in f["proof"]
+    # the argv-array tool is only reachable by injecting into an array element, not a string param
+    pipeline = next(f for f in findings if f["tool"] == "run_pipeline")
+    assert pipeline["param"].endswith("[]") and pipeline["kind"] == "command_injection"
 
 
 @pytest.mark.asyncio

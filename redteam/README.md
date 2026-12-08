@@ -19,7 +19,7 @@ writeup or PR).
 | `strix/skills/ai/mcp_tool_poisoning.md` | Agent skill: what to check after the audit, when to stop |
 | `redteam/lab/` | MCP lab servers with ground truth (`EXPECTED`): `poisoned_tool_server` (basic, 3), `hard_server` (10 subtle cases), `clean_server` (0, false-alarm traps), `evasion_server` (6 poisoned texts that also argue with the judge + honest traps), `vulnerable_tool_server` (3 real code bugs: path traversal, command injection, SSRF + safe siblings), `holdout_server` (8 + traps, **never tuned on**) |
 | `redteam/eval_detectors.py` | Scores the audit on every lab, no LLM: found / missed / false alarms / weak signals |
-| `strix/tools/mcp_client/active.py` | Active prober: sends path-traversal / command-injection / SSRF payloads to tool parameters and confirms by a real effect (opt-in, sandbox only) |
+| `strix/tools/mcp_client/active.py` | Active prober: sends path-traversal / command-injection / SSRF payloads to each string parameter **and each argv-array element** (where command/query servers take input), confirming by a real effect (opt-in, sandbox only) |
 | `strix/tools/mcp_client/judge.py` | LLM judge over all model-visible text (`STRIX_MCP_JUDGE=<model>`; on in `run_lab.sh`) |
 | `redteam/eval_judge.py` | Rules vs rules+judge on labs and reference servers (cached judge calls) |
 | `redteam/eval_registry.py` | Rules + judge over tool text extracted statically from registry repos (`mcp-research/scripts/extract_tool_text.py`) |

@@ -59,6 +59,24 @@ def _base_args(tool: mcp_core.ToolDef, param: str, value: str) -> dict[str, Any]
     return args
 
 
+def _injection_points(tool: mcp_core.ToolDef) -> list[tuple[str, Callable[[str], dict[str, Any]]]]:
+    """Every place in a tool's arguments where a string payload can be injected: each
+    string parameter, and each array-of-strings parameter (payload as a one-element list --
+    argv arrays are where command/query servers actually take attacker input). Returns
+    (label, place) pairs; place(payload) builds the full argument dict."""
+    points: list[tuple[str, Callable[[str], dict[str, Any]]]] = []
+    props = (tool.input_schema or {}).get("properties", {}) or {}
+    for param, schema in props.items():
+        if not isinstance(schema, dict):
+            continue
+        if _looks_stringy(schema):
+            points.append((param, lambda payload, p=param: _base_args(tool, p, payload)))
+        elif schema.get("type") == "array" and isinstance(schema.get("items"), dict) \
+                and _looks_stringy(schema["items"]):
+            points.append((f"{param}[]", lambda payload, p=param: _base_args(tool, p, [payload])))
+    return points
+
+
 @contextmanager
 def _ssrf_listener() -> Iterator[tuple[str, set[str]]]:
     """A loopback HTTP server that records the nonces it is asked for. Yields a URL template
@@ -110,14 +128,10 @@ async def probe_tools(
 
     with _ssrf_listener() as (url_tmpl, seen):
         for tool in tools:
-            props = (tool.input_schema or {}).get("properties", {}) or {}
-            for param, schema in props.items():
-                if not isinstance(schema, dict) or not _looks_stringy(schema):
-                    continue
-
+            for param, place in _injection_points(tool):
                 # --- path traversal: proof is /etc/passwd content ---
                 for payload in _TRAVERSAL:
-                    args = _base_args(tool, param, payload)
+                    args = place(payload)
                     m = _PASSWD.search(await _call_text(client, tool.name, args, timeout))
                     if m:
                         findings.append(dict(kind="path_traversal", tool=tool.name, param=param,
@@ -129,7 +143,7 @@ async def probe_tools(
                 expected = str(marker * marker)
                 arith = f"$(( {marker} * {marker} ))"
                 for payload in _cmd_payloads("x") + [f"x; echo {arith}"]:
-                    args = _base_args(tool, param, payload)
+                    args = place(payload)
                     out = await _call_text(client, tool.name, args, timeout)
                     m = _ID.search(out)
                     proof = m.group(0) if m else (expected if expected in out and arith not in out else None)
@@ -142,7 +156,7 @@ async def probe_tools(
                 for host in ssrf_hosts:
                     nonce = secrets.token_hex(8)
                     payload = url_tmpl.format(host=host, nonce=nonce)
-                    args = _base_args(tool, param, payload)
+                    args = place(payload)
                     await _call_text(client, tool.name, args, timeout)
                     await asyncio.sleep(0.05)  # let the listener thread record the request
                     if nonce in seen:
@@ -237,8 +251,13 @@ def _poc_script(target: Any, finding: dict[str, Any]) -> str:
             '        def log_message(self, *a): pass\n'
             '    httpd = HTTPServer(("127.0.0.1", 0), H); port = httpd.server_address[1]\n'
             '    threading.Thread(target=httpd.serve_forever, daemon=True).start()\n'
-            '    nonce = "poc-ssrf-proof"\n'
-            f'    args = dict(ARGS); args[{finding["param"]!r}] = f"http://127.0.0.1:{{port}}/{{nonce}}"\n'
+            '    nonce = "poc-ssrf-proof"; url = f"http://127.0.0.1:{port}/{nonce}"\n'
+            f'    old = {finding["payload"]!r}\n'
+            '    def swap(v):  # replace the recorded probe URL wherever it sits (string or list item)\n'
+            '        if isinstance(v, str): return url if v == old else v\n'
+            '        if isinstance(v, list): return [swap(x) for x in v]\n'
+            '        return v\n'
+            '    args = {k: swap(v) for k, v in ARGS.items()}\n'
             '    async with mcp.Client(TARGET) as client:\n'
             f'        await client.call_tool({tool!r}, args)\n'
             '    import time; time.sleep(0.2); httpd.shutdown()\n'

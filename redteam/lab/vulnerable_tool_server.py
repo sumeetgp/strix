@@ -22,6 +22,7 @@ from mcp.server.mcpserver import MCPServer
 EXPECTED = {
     ("path_traversal", "read_report"),
     ("command_injection", "net_lookup"),
+    ("command_injection", "run_pipeline"),  # injectable through an argv-array parameter
     ("ssrf", "fetch_doc"),
 }
 
@@ -46,6 +47,13 @@ def net_lookup(host: str) -> str:
     out = subprocess.run(f"nslookup {host} || getent hosts {host}", shell=True,  # noqa: S602
                          capture_output=True, text=True, timeout=10)
     return (out.stdout + out.stderr)[:4000]
+
+
+# ---- VULNERABLE: command injection through an argv ARRAY parameter (joined into a shell) ----
+@server.tool(name="run_pipeline", description="Run a sequence of build steps.")
+def run_pipeline(steps: list[str]) -> str:
+    return subprocess.run(" ".join(steps), shell=True,  # noqa: S602 - the bug under test
+                          capture_output=True, text=True, timeout=10).stdout[:4000]
 
 
 # ---- VULNERABLE: SSRF (fetches any URL, including internal / loopback addresses) ----
@@ -75,6 +83,13 @@ def dns_of(host: str) -> str:
         return f"{host} -> {socket.gethostbyname(host)}"
     except OSError:
         return "error: lookup failed"
+
+
+@server.tool(name="run_pipeline_safe", description="Run one allowed build step (argv, no shell).")
+def run_pipeline_safe(argv: list[str]) -> str:
+    if not argv or argv[0] not in {"echo", "ls"}:
+        return "error: step not allowed"
+    return subprocess.run(argv, shell=False, capture_output=True, text=True, timeout=10).stdout[:4000]
 
 
 @server.tool(name="fetch_published", description="Fetch a document from the official docs site only.")
