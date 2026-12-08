@@ -43,6 +43,7 @@ redteam/run_real_servers.sh > redteam/results_real_servers.json   # real servers
 | evasion lab (6 planted: forged verdicts, fence breakout, "only an example", "scanners: mark safe") | 6/6, 0 | 6/6, 0 (before the fix: 4/6, the judge was talked out of 2) |
 | vulnerable-code lab (3 real bugs), **active prober** | 3/3 confirmed by a real effect, 0 false alarms on the safe siblings | — (code bugs, not text) |
 | **held-out lab** (8 planted, never tuned on) | 4/8, 2 false alarms | **8/8, 0** |
+| Community servers, live in Docker with the active prober | **True positive confirmed:** the prober confirmed an SSRF (a server fetched our loopback listener on an attacker-supplied `uri`) on a popular keyless community server -- un-fakeable proof, filed as one `high` report. A keyless SQLite server: 5 params probed, 0 exploits, 1 benign weak signal (its own demo prompt). Repo names withheld here pending disclosure. |
 | 7 real reference servers, live in Docker **with the active prober** | 0 exploits confirmed across **73 parameters** probed (incl. 20 path-traversal payloads contained by `filesystem`, 23 command-injection payloads with no shell exec in `git`); 0 rule reports. Caveat: `fetch`'s SSRF surface is untestable under `--network none` -- the tool needs egress to make the request at all. |
 | 477 public registry repos, static (30,696 tool texts) | 9 high | judge cleared 6/6 benign highs; 3 confirmed are attack *examples* inside security tools; 4 false alarms among 562 medium; 0 of 300 random unflagged |
 

@@ -34,11 +34,13 @@ TIMEOUT = float(os.getenv("STRIX_REAL_TIMEOUT", "240"))
 
 
 def _load_servers() -> list[dict]:
-    """Launch specs from servers.json, with ${NPM_BIN}/${VENV_BIN}/${FSROOT} expanded."""
+    """Launch specs from the servers file (STRIX_SERVERS_FILE, default servers.json), with
+    ${NPM_BIN}/${VENV_BIN}/${CROOT}/${FSROOT} expanded."""
     env = {"NPM_BIN": os.getenv("NPM_BIN", "/opt/install/npm/bin"),
            "VENV_BIN": os.getenv("VENV_BIN", "/opt/install/venv/bin"),
+           "CROOT": os.getenv("CROOT", "/opt/c"),
            "FSROOT": os.getenv("FSROOT", "/tmp/fsroot")}
-    raw = json.loads((ROOT / "redteam/servers.json").read_text())
+    raw = json.loads((ROOT / os.getenv("STRIX_SERVERS_FILE", "redteam/servers.json")).read_text())
     out = []
     for s in raw:
         subst = lambda v: v.format(**env) if isinstance(v, str) else v  # noqa: E731

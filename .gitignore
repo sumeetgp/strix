@@ -102,3 +102,6 @@ redteam/scorecard/last_run.json
 # registry review queues name third-party repos: keep out of git
 redteam/results_registry*.json
 strix_runs/
+
+# community-server findings point at specific third-party repos: coordinated disclosure first
+redteam/results_community_servers.json

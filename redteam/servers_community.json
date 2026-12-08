@@ -1,0 +1,6 @@
+[
+  {"name": "markitdown-mcp (microsoft)", "trust": "community",
+   "command": "{CROOT}/markitdown/bin/markitdown-mcp", "args": []},
+  {"name": "mcp-server-sqlite", "trust": "community",
+   "command": "{CROOT}/sqlite/bin/mcp-server-sqlite", "args": ["--db-path", "{FSROOT}/lab.db"]}
+]
