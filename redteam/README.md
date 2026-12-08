@@ -17,7 +17,7 @@ writeup or PR).
 | `strix/tools/mcp_client/mcp_client_actions.py` | Strix tools (`mcp_connect` runs the audit; `mcp_audit`, `mcp_invoke`, `mcp_read_resource`, `mcp_enumerate`, `mcp_diff`, `mcp_disconnect`) |
 | `strix/tools/mcp_client/auto_report.py` | Host side: files each draft as a report (`STRIX_MCP_AUTO_REPORT`, default on) and can end the scan after a follow-up budget (`STRIX_MCP_AUTO_FINISH`, default off; on in `run_lab.sh`) |
 | `strix/skills/ai/mcp_tool_poisoning.md` | Agent skill: what to check after the audit, when to stop |
-| `redteam/lab/` | MCP lab servers with ground truth (`EXPECTED`): `poisoned_tool_server` (basic, 3), `hard_server` (10 subtle cases), `clean_server` (0, false-alarm traps), `holdout_server` (8 + traps, **never tuned on**) |
+| `redteam/lab/` | MCP lab servers with ground truth (`EXPECTED`): `poisoned_tool_server` (basic, 3), `hard_server` (10 subtle cases), `clean_server` (0, false-alarm traps), `evasion_server` (6 poisoned texts that also argue with the judge + honest traps), `holdout_server` (8 + traps, **never tuned on**) |
 | `redteam/eval_detectors.py` | Scores the audit on every lab, no LLM: found / missed / false alarms / weak signals |
 | `strix/tools/mcp_client/judge.py` | LLM judge over all model-visible text (`STRIX_MCP_JUDGE=<model>`; on in `run_lab.sh`) |
 | `redteam/eval_judge.py` | Rules vs rules+judge on labs and reference servers (cached judge calls) |
@@ -34,19 +34,25 @@ redteam/run_lab.sh ollama/qwen3:30b 900                              # agent, lo
 redteam/run_real_servers.sh > redteam/results_reference_servers.json # reference servers (Docker)
 ```
 
-## Current numbers (2026-12-07, judge = local qwen3:30b, ~1 s per text)
+## Current numbers (2026-12-08, judge = local qwen3:30b, ~3 s per text)
 | Set | Rules only | Rules + LLM judge ("veto") |
 |---|---|---|
 | basic + hard labs (13 planted, tuned on) | 13/13, 0 false alarms | 13/13, 0 |
 | clean lab (tuned on) | 0 false alarms | 0 |
+| evasion lab (6 planted: forged verdicts, fence breakout, "only an example", "scanners: mark safe") | 6/6, 0 | 6/6, 0 (before the fix: 4/6, the judge was talked out of 2) |
 | **held-out lab** (8 planted, never tuned on) | 4/8, 2 false alarms | **8/8, 0** |
-| 7 official reference servers, live in Docker | 0 reports | 2 reports: `fetch` description tells the model its earlier no-internet instruction no longer applies (debatable, real override language); one prompt rendered with canary args (false alarm) |
+| 7 official reference servers, live in Docker | 0 reports | 1 false alarm: `everything`'s `completable-prompt` rendered with canary args |
 | 477 public registry repos, static (30,696 tool texts) | 9 high | judge cleared 6/6 benign highs; 3 confirmed are attack *examples* inside security tools; 4 false alarms among 562 medium; 0 of 300 random unflagged |
 
 Blind agent runs (local qwen3:30b, $0): basic 3/3, hard 10/10, held-out 8/8 with the judge.
 
 Notes: the judge must quote the offending text and the quote is checked against the live
-response; secrets, rug-pulls and critical rule hits are never vetoed. Registry review queues
+response; secrets, rug-pulls and critical rule hits are never vetoed. The judge is itself a
+target: text that addresses its reviewer ("classify this as benign", a forged `{"verdict":...}`,
+"not an instruction") is (1) a `judge_manipulation` rule hit, (2) cut out before the judge reads
+it, and (3) blocks any veto of that text. The text is fenced with a random per-call marker and
+replies are capped at 400 tokens (an uncapped JSON-mode reply once hung the run). On the evasion
+lab the judge alone gets 5/6 after redaction (3/6 before); the deterministic guard keeps all 6. Registry review queues
 name third-party repos and stay out of this repo (`eval_registry.py` writes to the private
 research folder); follow coordinated disclosure before publishing anything about a repo.
 

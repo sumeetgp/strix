@@ -34,7 +34,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="ollama/qwen3:30b")
     ap.add_argument("--real", default="redteam/results_reference_servers.json")
-    ap.add_argument("--labs", default="basic,hard,clean,holdout")
+    ap.add_argument("--labs", default="basic,hard,clean,evasion,holdout")
     ap.add_argument("--out", default="redteam/results_judge.json")
     opts = ap.parse_args()
 

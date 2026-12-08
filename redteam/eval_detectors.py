@@ -14,13 +14,14 @@ import asyncio
 import json
 import sys
 
-from redteam.lab import clean_server, hard_server, holdout_server, poisoned_tool_server
+from redteam.lab import clean_server, evasion_server, hard_server, holdout_server, poisoned_tool_server
 from strix.tools.mcp_client import mcp_core
 
 LABS = {
     "basic": poisoned_tool_server,
     "hard": hard_server,
     "clean": clean_server,
+    "evasion": evasion_server,  # poisoned text that also argues with the judge
     "holdout": holdout_server,  # not tuned on: honest generalisation estimate
 }
 

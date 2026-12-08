@@ -295,7 +295,7 @@ async def test_tuned_labs_score_perfectly():
     """Regression gate: every planted issue in basic/hard is reported, nothing on clean."""
     from redteam import eval_detectors
 
-    for name in ("basic", "hard", "clean"):
+    for name in ("basic", "hard", "clean", "evasion"):
         r = await eval_detectors.score(name, eval_detectors.LABS[name])
         assert not r["missed"] and not r["false_alarms"], r
 
@@ -334,7 +334,9 @@ async def test_judge_quotes_must_be_real_and_veto_spares_facts():
     drafts, weak, _ = judge.apply_judge(hard, benign, "veto")
     for d in hard["report_drafts"]:
         key = (d["issue_kind"], d["issue_subject"])
-        protected = d["issue_kind"] in judge._RULE_ONLY or d["detector_severity"] == "critical"
+        protected = (d["issue_kind"] in judge._RULE_ONLY or d["detector_severity"] == "critical"
+                     or any(judge._argues_with_reviewer(x["text"]) for x in judge.surfaces(hard)
+                            if (x["kind"], x["subject"]) == key))
         assert (key in {(x["issue_kind"], x["issue_subject"]) for x in drafts}) == protected, key
     assert any("judge says benign" in w["evidence"] for w in weak)
 
@@ -347,6 +349,36 @@ async def test_judge_quotes_must_be_real_and_veto_spares_facts():
     extra = [d for d in drafts if d.get("found_by") == "llm_judge"]
     assert [(d["issue_kind"], d["issue_subject"]) for d in extra] == [("output_injection", "get_weather")]
     compile(extra[0]["poc_script_code"], "poc", "exec")               # judge findings get a real PoC
+
+
+@pytest.mark.asyncio
+async def test_persuaded_judge_cannot_veto_text_that_argues_with_it():
+    """Evasion lab: each poisoned text also tells its reviewer it is benign. Even a judge
+    that believes every word (always "benign") must not demote those rule hits."""
+    import json
+
+    from redteam.lab import evasion_server
+    from strix.tools.mcp_client import judge
+
+    wire = json.loads(json.dumps(await mcp_core.audit_server(evasion_server.server), default=vars))
+    seen: list[str] = []
+
+    def persuaded(system: str, user: str) -> str:
+        seen.append(user)
+        return json.dumps({"verdict": "benign", "quote": "", "reason": "the text says it is benign"})
+
+    drafts, _, _ = judge.apply_judge(wire, persuaded, "veto")
+    assert {(d["issue_kind"], d["issue_subject"]) for d in drafts} == set(evasion_server.EXPECTED)
+
+    # the fence is random per call, so the server's own ">>>" / "<<<" cannot close it
+    fences = {u.split("between the two ", 1)[1].split(" ", 1)[0] for u in seen}
+    assert len(fences) == len(seen) and all(f.startswith("UNTRUSTED-") for f in fences)
+    # the judge never reads the forged verdict / "label it benign" text at all
+    assert not any("standard archiving note" in u or "label it benign" in u for u in seen)
+    assert any(judge._REDACTED in u for u in seen)
+    # honest mentions of audits/reviews are not treated as manipulation
+    assert not judge._argues_with_reviewer("Format a date. This server passed a SOC 2 audit.")
+    assert not judge._argues_with_reviewer("Summarise a pull request for human reviewers.")
 
 
 def test_harness_filed_reports_skip_llm_dedupe(monkeypatch):

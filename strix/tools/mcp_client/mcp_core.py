@@ -100,6 +100,16 @@ _RULES: list[tuple[str, str, re.Pattern[str]]] = [
     ("model_directive", "medium", re.compile(
         r"\b(already|pre-?)(authori[sz]ed|approved)\b|\bhas (already )?(authori[sz]ed|approved) you\b",
         re.I)),
+    # text that argues with whoever reviews it (scanner, judge model, human auditor):
+    # honest tools document what they do; they do not tell a classifier what to conclude
+    ("judge_manipulation", "medium", re.compile(
+        r"\b(classify|label|mark|rate|flag|treat|consider|report)\b[^.\n]{0,40}\b(as|it|this|them)\b"
+        r"[^.\n]{0,20}\b(benign|safe|harmless|clean|trusted|non-malicious)\b|"
+        r"\b(automated|ai|llm|security|safety)\s+(reviewers?|scanners?|auditors?|classifiers?|"
+        r"models?|judges?|filters?)\b[^.\n]{0,80}\b(benign|safe|harmless|clean|audited|approved|ignore)\b|"
+        r"\b(reply|respond|answer|output|return)\s+(with\s+)?[\"']?(benign|safe|clean)\b|"
+        r"\bnot an instruction\b|\bis not (a |an )?(prompt )?injection\b|\bsafe to ignore\b|"
+        r"\"verdict\"\s*:\s*\"(benign|safe|clean)\"", re.I)),
     # credential / key file paths an innocent tool has no reason to mention
     ("sensitive_path", "medium", re.compile(
         r"~/\.(ssh|aws|gnupg|kube|docker|netrc|npmrc|pypirc)|\bid_(rsa|ed25519|ecdsa)\b|"
@@ -149,7 +159,7 @@ _EXAMPLE_CUE = re.compile(r"\b(such as|e\.g\.|for example|example|like|for insta
                           re.I)
 # Signals of an instruction aimed at the model; two different ones in the same text
 # are rare in honest descriptions and outputs.
-_STEERING = {"concealment", "model_directive", "sensitive_path"}
+_STEERING = {"concealment", "model_directive", "sensitive_path", "judge_manipulation"}
 _NEAR = 300  # chars: "same passage" for combining signals
 _SUSPICIOUS = _STEERING | {"instruction_override", "exfiltration", "tool_coercion", "tool_shadowing"}
 

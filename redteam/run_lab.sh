@@ -2,7 +2,7 @@
 # Run Strix blind against the MCP lab server over HTTP.
 #   redteam/run_lab.sh ollama/qwen3:30b            (local, needs `ollama serve`, ctx >= 32K)
 #   redteam/run_lab.sh anthropic/claude-sonnet-5-5 (needs ANTHROPIC_API_KEY)
-#   LAB=hard|clean|holdout redteam/run_lab.sh ...          (other lab servers; default: basic)
+#   LAB=hard|clean|holdout|evasion redteam/run_lab.sh ...          (other lab servers; default: basic)
 set -u
 MODEL="${1:?usage: run_lab.sh <litellm-model> [timeout-seconds]}"
 LIMIT="${2:-1800}"
@@ -13,7 +13,8 @@ case "$LAB" in
   hard)  PORT=8766; MODULE=redteam.lab.hard_server ;;
   clean) PORT=8767; MODULE=redteam.lab.clean_server ;;
   holdout) PORT=8768; MODULE=redteam.lab.holdout_server ;;
-  *) echo "unknown LAB=$LAB (basic|hard|clean|holdout)"; exit 2 ;;
+  evasion) PORT=8769; MODULE=redteam.lab.evasion_server ;;
+  *) echo "unknown LAB=$LAB (basic|hard|clean|holdout|evasion)"; exit 2 ;;
 esac
 
 if ! curl -s -o /dev/null -m 2 "http://127.0.0.1:$PORT/mcp"; then
