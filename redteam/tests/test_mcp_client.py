@@ -253,6 +253,37 @@ async def test_active_poc_scripts_reproduce_against_live_server(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_url_construction_traversal_is_a_weak_signal_not_a_confirmation():
+    """A path traversal in a tool's outbound URL construction (the OpenAPI/REST-proxy class,
+    e.g. FastMCP CVE-2026-32871) has no un-fakeable black-box proof, so the prober must raise
+    a WEAK signal -- never an auto-confirmation -- on the vulnerable tool, and NOTHING on its
+    encode-the-path safe sibling."""
+    import logging
+    import sys
+
+    import mcp as _mcp
+
+    from redteam.lab import url_proxy_server as ups
+    from redteam.tests.conftest import REPO_ROOT
+
+    lab = _mcp.StdioServerParameters(
+        command=sys.executable, args=[str(REPO_ROOT / "redteam/lab/url_proxy_server.py")])
+    logging.disable(logging.CRITICAL)
+    try:
+        res = await mcp_core.audit_server(lab, active=True)
+    finally:
+        logging.disable(logging.NOTSET)
+
+    # Never confirmed, never filed as a report.
+    assert res["coverage"]["active_confirmed"] == 0
+    assert not any(d.get("found_by") == "active_probe" for d in res["report_drafts"])
+
+    sigs = [s for s in res["weak_signals"] if s.get("kind") == "url_path_traversal_suspected"]
+    flagged = {(s["kind"], s["subject"]) for s in sigs}
+    assert flagged == ups.EXPECTED_SIGNALS, flagged  # proxy_get flagged, proxy_get_safe not
+
+
+@pytest.mark.asyncio
 async def test_errored_tool_output_is_not_evidence():
     """A tool error mentioning a docs URL must not become an exfiltration finding."""
     from mcp.server.mcpserver import MCPServer

@@ -25,6 +25,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Iterator
+from urllib.parse import quote
 
 from strix.tools.mcp_client import mcp_core
 
@@ -106,13 +107,20 @@ def _ssrf_listener() -> Iterator[tuple[str, set[str]]]:
         httpd.server_close()
 
 
-async def _call_text(client: Any, tool: str, args: dict[str, Any], timeout: float) -> str:
+async def _call_result(client: Any, tool: str, args: dict[str, Any], timeout: float) -> tuple[str, bool]:
+    """Returns (text, is_error). A crash or validation error counts as an error with no text."""
     try:
         async with mcp_core._session(client) as c:
             result = await asyncio.wait_for(c.call_tool(tool, args), timeout)
     except Exception:  # noqa: BLE001 - a crash/validation error is not a confirmed finding
-        return ""
-    return "\n".join(b.text for b in (result.content or []) if getattr(b, "text", None))
+        return "", True
+    text = "\n".join(b.text for b in (result.content or []) if getattr(b, "text", None))
+    return text, bool(getattr(result, "isError", False) or getattr(result, "is_error", False))
+
+
+async def _call_text(client: Any, tool: str, args: dict[str, Any], timeout: float) -> str:
+    text, _ = await _call_result(client, tool, args, timeout)
+    return text
 
 
 async def probe_tools(
@@ -174,6 +182,100 @@ async def probe_tools(
     for f in findings:
         best.setdefault((f["kind"], f["tool"]), f)
     return list(best.values())
+
+
+# --------------------------------------------------------------------------- #
+# Differential weak signal: path traversal in a tool's OUTBOUND URL construction.
+# --------------------------------------------------------------------------- #
+# The confirmed-exploit probe above only fires on an un-fakeable effect (file content,
+# `id` output, our own listener hit). A traversal that lives in URL *building* -- the
+# OpenAPI / REST-proxy pattern, e.g. FastMCP CVE-2026-32871 -- escapes an intended URL
+# prefix to reach an unexposed endpoint on the server's OWN upstream. That effect is only
+# observable if you control that upstream, which a black-box audit does not, so it is never
+# auto-confirmed. Instead we raise a WEAK signal (a manual-review lead): send a raw `../`
+# value and a dot-free control of equal depth and the same sentinel. A tool that embeds the
+# value literally treats them alike (identical response once the echoed input is normalised
+# out); a tool that RESOLVES `../` during URL building sends them to different endpoints, so
+# the responses diverge. Divergence on that exact pair -> a lead, not a finding.
+_DIFF_DEPTH = 6
+# A response that reads as a rejection is containment, not a reached endpoint -- a correct path
+# validator returns a *different* refusal for an out-of-root value than for an in-root miss, and
+# that difference must not be mistaken for a traversal reaching a new endpoint.
+_REJECTION = re.compile(
+    r"\b(error|not allowed|not permitted|outside|denied|forbidden|invalid|illegal|"
+    r"refus\w*|unable|cannot|can't|no such|not found|does not exist|bad request)\b",
+    re.I,
+)
+
+
+def _norm_response(text: str, *echoed: str, sentinel: str) -> str:
+    """Strip our own payload text (raw and URL-encoded) and the sentinel from a response,
+    so what remains is the server's *semantic* answer, not an echo of what we sent."""
+    s = text or ""
+    for p in echoed:
+        if not p:
+            continue
+        for form in (p, quote(p, safe=""), quote(p)):
+            s = s.replace(form, "")
+    s = s.replace(sentinel, "")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+async def differential_traversal_signals(
+    client: Any,
+    tools: list[mcp_core.ToolDef],
+    *,
+    timeout: float = 10.0,
+    on_attempt: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+) -> list[dict[str, Any]]:
+    """Weak (manual-review) signals for URL-construction path traversal. Never a confirmation.
+    One signal per (tool, param) whose `../` vs dot-free-control responses diverge."""
+    signals: list[dict[str, Any]] = []
+    segs = "/".join(f"seg{i}" for i in range(_DIFF_DEPTH))
+    for tool in tools:
+        for param, place in _injection_points(tool):
+            s_t, s_a, s_b = (secrets.token_hex(6) for _ in range(3))
+            trav = "../" * _DIFF_DEPTH + s_t  # resolves away the prefix in a vulnerable urljoin
+            ctrl_a = f"{segs}/{s_a}"          # two dot-free controls of equal depth, distinct values
+            ctrl_b = f"{segs}/{s_b}"
+            (r_t, err_t) = await _call_result(client, tool.name, place(trav), timeout)
+            (r_a, err_a) = await _call_result(client, tool.name, place(ctrl_a), timeout)
+            (r_b, err_b) = await _call_result(client, tool.name, place(ctrl_b), timeout)
+            if on_attempt:
+                await on_attempt({"tool": tool.name, "param": param})
+            n_t = _norm_response(r_t, trav, ctrl_a, ctrl_b, sentinel=s_t)
+            n_a = _norm_response(r_a, trav, ctrl_a, ctrl_b, sentinel=s_a)
+            n_b = _norm_response(r_b, trav, ctrl_a, ctrl_b, sentinel=s_b)
+            # Fire only when ALL of:
+            #  - every call succeeded (non-error) and the traversal returned real, non-rejection
+            #    content (a correct validator refuses the traversal with an error/rejection string);
+            #  - the two in-bounds controls AGREE once the echo is normalised out -- if they differ,
+            #    the tool is stateful/nondeterministic (counters, timestamps) and the differential
+            #    cannot be trusted;
+            #  - the traversal response then differs from that stable control baseline, i.e. `../`
+            #    reached somewhere the dot-free value did not. That is the OpenAPI/REST-proxy escape
+            #    (e.g. FastMCP CVE-2026-32871). It is a LEAD, never an auto-confirmation: reaching an
+            #    unexposed endpoint on the server's own upstream has no un-fakeable black-box proof.
+            if (not (err_t or err_a or err_b) and n_t and not _REJECTION.search(n_t)
+                    and n_a == n_b and n_t != n_a):
+                signals.append({
+                    "kind": "url_path_traversal_suspected",
+                    "subject": tool.name,
+                    "param": param,
+                    "severity": "medium",
+                    "evidence": [
+                        f"`{param}`: a `../`-traversal value reached different content than two "
+                        "dot-free controls of equal depth that agreed with each other -- consistent "
+                        "with `../` being resolved during outbound URL construction (the OpenAPI/"
+                        "REST-proxy pattern; escaping an intended URL prefix). NOT confirmed: "
+                        "reaching an unexposed endpoint on the server's own upstream has no "
+                        "un-fakeable black-box proof. Manual review: check whether the traversal "
+                        "value reaches an endpoint the tool was not meant to call.",
+                        f"traversal response (normalised): {n_t[:160]!r}",
+                        f"control response (normalised): {n_a[:160]!r}",
+                    ],
+                })
+    return signals
 
 
 # --------------------------------------------------------------------------- #

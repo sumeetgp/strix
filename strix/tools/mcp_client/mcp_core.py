@@ -554,6 +554,7 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
                                    "highest_severity": res["highest_severity"]})
 
         active_findings: list[dict[str, Any]] = []
+        active_diff_signals: list[dict[str, Any]] = []
         active_params_probed = 0
         if active:
             from strix.tools.mcp_client import active as active_probe
@@ -563,6 +564,10 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
                 active_params_probed += 1
 
             active_findings = await active_probe.probe_tools(client, first["tools"], on_attempt=_count)
+            # Differential weak signal for URL-construction traversal (never auto-confirmed).
+            active_diff_signals = await active_probe.differential_traversal_signals(
+                client, first["tools"]
+            )
 
         second = await enumerate_server(client)
         rug_pull = detect_rug_pull(first["tools"], second["tools"])
@@ -590,6 +595,7 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
             "active_probed": active,
             "active_params_probed": active_params_probed,
             "active_confirmed": len(active_findings),
+            "active_diff_signals": len(active_diff_signals),
         },
         "skipped": skipped,
         "active_findings": active_findings,
@@ -599,6 +605,10 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
         from strix.tools.mcp_client import active as active_probe
 
         result["report_drafts"] = active_probe.to_report_drafts(active_findings, target) + result["report_drafts"]
+    # URL-construction traversal is a weak lead, never a confirmed finding; and it is redundant
+    # where the same tool already has any confirmed active exploit.
+    confirmed_tools = {f["tool"] for f in active_findings}
+    result["weak_signals"] += [s for s in active_diff_signals if s["subject"] not in confirmed_tools]
     result["target"] = _target_label(target)
     return result
 
