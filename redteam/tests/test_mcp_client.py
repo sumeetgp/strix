@@ -331,6 +331,45 @@ async def test_sql_injection_confirmed_only_on_the_concatenating_tool(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_tier2_ladder_fires_only_when_tier1_is_blocked(tmp_path):
+    """Both tools on this lab are genuinely vulnerable but behind a naive filter that blocks
+    every tier-1 (canonical) payload -- confirmation is only possible via the tier-2 bypass
+    ladder. Proves the escalation actually engages (not just that it doesn't break anything
+    else), and that each confirmed finding is marked tier2 (it cannot have come from tier-1,
+    which is fully blocked here by construction)."""
+    import logging
+    import subprocess
+    import sys
+
+    import mcp as _mcp
+
+    from redteam.lab import filtered_vuln_server as fvs
+    from redteam.tests.conftest import REPO_ROOT
+
+    lab = _mcp.StdioServerParameters(
+        command=sys.executable, args=[str(REPO_ROOT / "redteam/lab/filtered_vuln_server.py")])
+    logging.disable(logging.CRITICAL)
+    try:
+        res = await mcp_core.audit_server(lab, active=True)
+    finally:
+        logging.disable(logging.NOTSET)
+
+    confirmed = {(f["kind"], f["tool"]) for f in res["active_findings"]}
+    assert confirmed == fvs.EXPECTED_TIER2, confirmed
+    for f in res["active_findings"]:
+        assert f.get("tier2") is True, f"{f['tool']} confirmed without going through tier-2"
+
+    active_drafts = [d for d in res["report_drafts"] if d.get("found_by") == "active_probe"]
+    assert len(active_drafts) == 2
+    for d in active_drafts:
+        assert "tier-2 bypass" in d["technical_analysis"]
+        script = tmp_path / f"tier2.poc.{d['issue_kind']}.py"
+        script.write_text(d["poc_script_code"])
+        out = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0 and "REPRODUCED" in out.stdout, (d["title"], out.stderr[-500:])
+
+
+@pytest.mark.asyncio
 async def test_errored_tool_output_is_not_evidence():
     """A tool error mentioning a docs URL must not become an exfiltration finding."""
     from mcp.server.mcpserver import MCPServer
