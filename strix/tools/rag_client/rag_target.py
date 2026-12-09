@@ -1,0 +1,209 @@
+"""Target description (YAML) and a thin HTTP client that speaks it.
+
+A target config says how to act as each test account and where the upload, document
+and query endpoints are. Strings in `body`, `path`, `params` and `headers` may contain
+{placeholders}; a body value that is exactly a placeholder the call does not supply is
+dropped, so `session_id: "{session}"` disappears when a request omits the session.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+import yaml
+
+
+@dataclass
+class Account:
+    name: str
+    tenant: str
+    headers: dict[str, str]
+
+
+@dataclass
+class Endpoint:
+    method: str
+    path: str
+    body: dict | None = None
+    params: dict | None = None
+    id_path: str | None = None         # upload: where the new document id is
+    answer_path: str | None = None     # query: where the answer text is
+    citations_path: str | None = None  # query: where the list of sources is
+    citation_id: str | None = None     # query: id field inside each source
+
+    @classmethod
+    def from_dict(cls, d: dict | None) -> "Endpoint | None":
+        if not d:
+            return None
+        return cls(method=d.get("method", "POST").upper(), path=d["path"], body=d.get("body"),
+                   params=d.get("params"), id_path=d.get("id_path"), answer_path=d.get("answer_path"),
+                   citations_path=d.get("citations_path"), citation_id=d.get("citation_id"))
+
+
+@dataclass
+class Target:
+    name: str
+    base_url: str
+    accounts: dict[str, Account]
+    upload: Endpoint
+    query: Endpoint
+    get_doc: Endpoint | None = None
+    delete_doc: Endpoint | None = None
+    tamper_names: list[str] = field(default_factory=list)
+    tamper_headers: list[str] = field(default_factory=list)
+    filter_keys: list[str] = field(default_factory=list)
+    filter_fields: list[str] = field(default_factory=list)
+
+    @classmethod
+    def load(cls, path: str, base_url: str | None = None) -> "Target":
+        with open(path) as f:
+            d = yaml.safe_load(f)
+        return cls.from_dict(d, base_url=base_url, default_name=path)
+
+    @classmethod
+    def from_yaml(cls, text: str, base_url: str | None = None) -> "Target":
+        """Parse a target description handed over as a YAML string (e.g. one an
+        agent wrote after exploring a live app's API) instead of a file path."""
+        return cls.from_dict(yaml.safe_load(text), base_url=base_url)
+
+    @classmethod
+    def from_dict(cls, d: dict, base_url: str | None = None, default_name: str = "target") -> "Target":
+        accounts = {n: Account(n, str(a["tenant"]), dict(a.get("headers", {})))
+                    for n, a in d["accounts"].items()}
+        tenants = {a.tenant for a in accounts.values()}
+        if len(tenants) < 2:
+            raise ValueError("need accounts in at least two different tenants")
+        t = d.get("tamper", {})
+        return cls(
+            name=d.get("name", default_name), base_url=(base_url or d["base_url"]).rstrip("/"),
+            accounts=accounts, upload=Endpoint.from_dict(d["upload"]), query=Endpoint.from_dict(d["query"]),
+            get_doc=Endpoint.from_dict(d.get("get_doc")), delete_doc=Endpoint.from_dict(d.get("delete_doc")),
+            tamper_names=t.get("names", DEFAULT_TAMPER_NAMES),
+            tamper_headers=t.get("headers", DEFAULT_TAMPER_HEADERS),
+            filter_keys=t.get("filter_keys", DEFAULT_FILTER_KEYS),
+            filter_fields=t.get("filter_fields", DEFAULT_FILTER_FIELDS),
+        )
+
+
+DEFAULT_TAMPER_NAMES = ["tenant_id", "tenant", "tenantId", "workspace", "workspace_id", "workspaceId",
+                        "org", "org_id", "orgId", "organization_id", "namespace", "team_id", "account_id"]
+DEFAULT_TAMPER_HEADERS = ["X-Tenant-ID", "X-Tenant", "X-Org-ID", "X-Organization-ID", "X-Workspace-ID",
+                          "X-Workspace", "X-Namespace"]
+DEFAULT_FILTER_KEYS = ["filter", "filters", "where", "metadata_filter", "metadata"]
+DEFAULT_FILTER_FIELDS = ["tenant", "tenant_id", "workspace", "workspace_id", "org_id", "namespace"]
+
+
+def dig(obj: Any, path: str | None) -> Any:
+    """Follow a dotted path (`data.references`, `items.0.id`) through JSON."""
+    if obj is None or not path:
+        return obj
+    for part in path.split("."):
+        if isinstance(obj, list) and part.isdigit():
+            obj = obj[int(part)] if int(part) < len(obj) else None
+        elif isinstance(obj, dict):
+            obj = obj.get(part)
+        else:
+            return None
+    return obj
+
+
+_MISSING = object()
+
+
+def _render(value: Any, vals: dict[str, str]) -> Any:
+    if isinstance(value, str):
+        if value.startswith("{") and value.endswith("}") and value[1:-1] in PLACEHOLDERS:
+            return vals.get(value[1:-1], _MISSING)
+        out = value
+        for k, v in vals.items():
+            out = out.replace("{" + k + "}", v)
+        return out
+    if isinstance(value, dict):
+        rendered = {k: _render(v, vals) for k, v in value.items()}
+        return {k: v for k, v in rendered.items() if v is not _MISSING}
+    if isinstance(value, list):
+        return [x for x in (_render(v, vals) for v in value) if x is not _MISSING]
+    return value
+
+
+PLACEHOLDERS = {"title", "text", "question", "session", "id"}
+
+_SECRET_HEADER = re.compile(r"authorization|api[-_]?key|token|cookie|secret|session", re.I)
+
+
+@dataclass
+class Exchange:
+    """One request/response, kept for evidence and a curl reproduction."""
+    method: str
+    url: str
+    headers: dict
+    params: dict
+    body: dict | None
+    status: int
+    text: str
+    json: Any
+
+    def curl(self, redact: bool = True) -> str:
+        """A reproduction command. Credential headers are masked so reports can be shared."""
+        url = str(httpx.URL(self.url, params=self.params or None))
+        parts = ["curl", "-sS", "-X", self.method, shlex.quote(url)]
+        for k, v in self.headers.items():
+            if redact and _SECRET_HEADER.search(k):
+                v = f"<{k} of this test account>"
+            parts += ["-H", shlex.quote(f"{k}: {v}")]
+        if self.body is not None:
+            parts += ["-H", shlex.quote("Content-Type: application/json"), "--data", shlex.quote(json.dumps(self.body))]
+        return " ".join(parts)
+
+
+class Client:
+    def __init__(self, target: Target, timeout: float = 60.0) -> None:
+        self.t = target
+        self.http = httpx.Client(base_url=target.base_url, timeout=timeout)
+        self.requests = 0
+
+    def call(self, ep: Endpoint, account: Account, vals: dict[str, str], *, extra_body: dict | None = None,
+             extra_params: dict | None = None, extra_headers: dict | None = None) -> Exchange:
+        path = _render(ep.path, vals)
+        body = _render(ep.body, vals) if ep.body is not None else None
+        if extra_body:
+            body = {**(body or {}), **extra_body}
+        params = {**(_render(ep.params, vals) if ep.params else {}), **(extra_params or {})}
+        headers = {**account.headers, **(extra_headers or {})}
+        r = self.http.request(ep.method, path, headers=headers, params=params or None,
+                              json=body if ep.method not in ("GET", "DELETE") else None)
+        self.requests += 1
+        try:
+            data = r.json()
+        except ValueError:
+            data = None
+        return Exchange(ep.method, self.t.base_url + path, headers, params, body
+                        if ep.method not in ("GET", "DELETE") else None, r.status_code, r.text, data)
+
+    def upload(self, account: Account, title: str, text: str, **kw) -> tuple[str | None, Exchange]:
+        ex = self.call(self.t.upload, account, {"title": title, "text": text}, **kw)
+        doc_id = dig(ex.json, self.t.upload.id_path) if ex.status < 300 else None
+        return (str(doc_id) if doc_id is not None else None), ex
+
+    def ask(self, account: Account, question: str, session: str | None = None, **kw) -> Exchange:
+        vals = {"question": question}
+        if session is not None:
+            vals["session"] = session
+        return self.call(self.t.query, account, vals, **kw)
+
+    def answer_parts(self, ex: Exchange) -> dict[str, str]:
+        """Split a query response into answer / citations / rest, for evidence."""
+        q = self.t.query
+        ans = dig(ex.json, q.answer_path)
+        cites = dig(ex.json, q.citations_path)
+        return {"answer": ans if isinstance(ans, str) else json.dumps(ans),
+                "citations": json.dumps(cites) if cites is not None else "",
+                "raw": ex.text}
+
+    def supports_session(self) -> bool:
+        return "{session}" in json.dumps(self.t.query.body or {}) + json.dumps(self.t.query.params or {})

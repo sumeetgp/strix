@@ -2,6 +2,7 @@
 
 Adds **AI-system** attack capability to Strix (which otherwise only covers
 classic web vulns). First vertical slice: MCP (Model Context Protocol) security.
+Second: cross-tenant data leaks in RAG / multi-tenant AI apps (`rag_client`).
 
 ## ⚠️ Authorized testing only
 Only test MCP servers you **own or are explicitly authorized** to test. Run
@@ -29,6 +30,8 @@ writeup or PR).
 | `redteam/run_cve_servers.sh` / `servers_cve.json` / `lab/cve_fastmcp_openapi.py` | Prober-validation against a known, public, patched CVE (FastMCP `CVE-2026-32871`, path-traversal->SSRF in `OpenAPIProvider`): a live reproduction with a real loopback upstream, run under `fastmcp==3.1.1`. Measures the prober's coverage boundary (see results table) |
 | `redteam/run_sweep_servers.sh` / `servers_sweep.json` | Long-tail sweep: real npm-published servers mined from the registry scan (`mcp-research/results/tool_text.jsonl`) for keyless path/URL/command/db surface, instead of hand-picking famous names |
 | `redteam/tests/` | Unit + live tests, including running every generated PoC against the live labs |
+| `strix/tools/rag_client/` | Cross-tenant RAG leak tester, vendored from the standalone [rag-redteam](../rag-redteam) project (`rag_target.py`/`rag_attacks.py` are that project's `target.py`/`attacks.py` unchanged apart from the import path — keep the two in sync by hand, there is no shared package yet). One tool, `rag_audit(target_yaml, ...)`: the agent describes a RAG app's API as a YAML target (two accounts in different tenants, upload/query endpoints) after exploring it manually, and the tool plants a canary per account, confirms each owns its own, then runs ~8 cross-tenant attack classes and returns findings as report drafts. Canary-substring proof only, same as the source project: a correctly isolated app scores zero findings |
+| `redteam/lab/rag_tenant_lab.py` (+ `rag_common.py`) | Vendored copy of rag-redteam's tuned lab (8 switchable bugs via `RAG_LAB_BUGS`), used by `redteam/tests/test_rag_client.py` to prove the tool scores 0/8 clean and 8/8 caught |
 
 ## Run
 ```bash

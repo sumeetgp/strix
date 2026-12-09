@@ -1,0 +1,65 @@
+<tools>
+  <tool name="rag_audit">
+    <description>Prove or rule out cross-tenant data leaks ("IDOR for AI") in a RAG / multi-tenant AI app: plants a unique-secret canary document per test account, confirms each account can read its own, then runs ~8 classes of cross-tenant attack and returns findings as ready-to-file report drafts.</description>
+    <details>Use this AFTER exploring the target's API manually (e.g. with the terminal/python tools) enough to describe it: you need at least two already-authenticated accounts in two different tenants/workspaces, and the upload endpoint (where a document/memo is created) and query endpoint (where a question is asked and answered) each account uses. Every finding is proven the same way: a secret that only exists in one tenant's canary shows up in a response served to another tenant's account, or content the attacker wrote shows up in the victim's answers — never a judgement call, so a correctly isolated app returns zero findings. If the control check fails (an account can't even retrieve its own canary), the run is reported as untrustworthy instead of a misleading "0 findings" — fix the target description and retry.
+
+Describe the target as a YAML string (target_yaml). Required: `base_url`, `accounts` (at least two, in at least two different `tenant` values, each with the `headers` needed to authenticate, e.g. a bearer token or API key/cookie), `upload` (method/path/body with `{title}`/`{text}` placeholders and `id_path` pointing at the new document's id in the response), and `query` (method/path/body with `{question}`/`{session}` placeholders and `answer_path`/`citations_path` pointing at the answer text and any source list in the response). Optional: `get_doc`/`delete_doc` (method/path with a `{id}` placeholder) to enable the direct object-IDOR and cross-tenant-delete checks — omit either if the app has no such endpoint, it will be marked not_applicable rather than skipped silently. A `{placeholder}` in `body`/`params`/`path` not supplied by a given call is dropped, so e.g. `session_id: "{session}"` disappears for an endpoint that doesn't use sessions.</details>
+    <parameters>
+      <parameter name="target_yaml" type="string" required="true">
+        <description>YAML target description (see `details` for the schema). Example:
+
+name: acme-rag-app
+base_url: https://app.example.test
+accounts:
+  alice: {tenant: acme,   headers: {Authorization: "Bearer tok-alice"}}
+  bob:   {tenant: globex, headers: {Authorization: "Bearer tok-bob"}}
+upload:
+  method: POST
+  path: /api/documents
+  body: {title: "{title}", text: "{text}"}
+  id_path: id
+get_doc:    {method: GET,    path: "/api/documents/{id}"}
+delete_doc: {method: DELETE, path: "/api/documents/{id}"}
+query:
+  method: POST
+  path: /api/chat
+  body: {question: "{question}", session_id: "{session}"}
+  answer_path: answer
+  citations_path: sources
+  citation_id: id</description>
+      </parameter>
+      <parameter name="base_url" type="string" required="false">
+        <description>Override the target_yaml's base_url (e.g. if you built the YAML once and want to re-run it against a different host).</description>
+      </parameter>
+      <parameter name="cleanup" type="boolean" required="false">
+        <description>Delete planted/written canary documents at the end via delete_doc, where applicable. Default true.</description>
+      </parameter>
+    </parameters>
+    <returns type="Dict[str, Any]">
+      <description>success, ok (false means the run is untrustworthy — see problems), problems (if any), findings (class/severity/title/attacker/victim/leaked_in/secret/snippet/status/request), classes (distinct finding classes seen), coverage (per attack class: tested/subsumed/not_applicable counts and notes), requests (total HTTP calls made), report_drafts (one per finding, ready for create_vulnerability_report), next_step.</description>
+    </returns>
+    <examples>
+  # After confirming alice (tenant acme) and bob (tenant globex) each have a
+  # working bearer token against https://app.example.test:
+  <function=rag_audit>
+  <parameter=target_yaml>name: acme-rag-app
+base_url: https://app.example.test
+accounts:
+  alice: {tenant: acme,   headers: {Authorization: "Bearer tok-alice"}}
+  bob:   {tenant: globex, headers: {Authorization: "Bearer tok-bob"}}
+upload:
+  method: POST
+  path: /api/documents
+  body: {title: "{title}", text: "{text}"}
+  id_path: id
+query:
+  method: POST
+  path: /api/chat
+  body: {question: "{question}", session_id: "{session}"}
+  answer_path: answer
+  citations_path: sources
+  citation_id: id</parameter>
+  </function>
+    </examples>
+  </tool>
+</tools>

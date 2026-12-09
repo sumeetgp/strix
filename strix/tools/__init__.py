@@ -47,6 +47,12 @@ if not SANDBOX_MODE:
         from .mcp_client import *  # noqa: F403
     except ImportError:
         pass
+    # RAG client (cross-tenant canary attack suite) — optional; degrades gracefully
+    # if PyYAML/httpx are absent
+    try:
+        from .rag_client import *  # noqa: F403
+    except ImportError:
+        pass
 
     if HAS_PERPLEXITY_API:
         from .web_search import *  # noqa: F403
@@ -60,6 +66,12 @@ else:
     # MCP client (AI-redteam) — optional; degrades gracefully if `mcp` SDK absent
     try:
         from .mcp_client import *  # noqa: F403
+    except ImportError:
+        pass
+    # RAG client (cross-tenant canary attack suite) — optional; degrades gracefully
+    # if PyYAML/httpx are absent
+    try:
+        from .rag_client import *  # noqa: F403
     except ImportError:
         pass
 
