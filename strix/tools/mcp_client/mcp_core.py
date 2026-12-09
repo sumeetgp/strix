@@ -555,6 +555,7 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
 
         active_findings: list[dict[str, Any]] = []
         active_diff_signals: list[dict[str, Any]] = []
+        active_chain_signals: list[dict[str, Any]] = []
         active_params_probed = 0
         if active:
             from strix.tools.mcp_client import active as active_probe
@@ -568,6 +569,12 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
             active_diff_signals = await active_probe.differential_traversal_signals(
                 client, first["tools"]
             )
+            # Cross-tool chaining: does a URL leaked by a confirmed finding unlock a
+            # different tool? Weak signal only -- see active.chain_findings docstring.
+            if active_findings:
+                active_chain_signals = await active_probe.chain_findings(
+                    client, first["tools"], active_findings, on_attempt=_count
+                )
 
         second = await enumerate_server(client)
         rug_pull = detect_rug_pull(first["tools"], second["tools"])
@@ -596,6 +603,7 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
             "active_params_probed": active_params_probed,
             "active_confirmed": len(active_findings),
             "active_diff_signals": len(active_diff_signals),
+            "active_chain_signals": len(active_chain_signals),
         },
         "skipped": skipped,
         "active_findings": active_findings,
@@ -609,6 +617,8 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
     # where the same tool already has any confirmed active exploit.
     confirmed_tools = {f["tool"] for f in active_findings}
     result["weak_signals"] += [s for s in active_diff_signals if s["subject"] not in confirmed_tools]
+    # Chaining signals name the TARGET tool as subject; same redundancy rule applies.
+    result["weak_signals"] += [s for s in active_chain_signals if s["subject"] not in confirmed_tools]
     result["target"] = _target_label(target)
     return result
 

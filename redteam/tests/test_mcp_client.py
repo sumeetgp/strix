@@ -370,6 +370,62 @@ async def test_tier2_ladder_fires_only_when_tier1_is_blocked(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_cross_tool_chaining_signal_fires_on_the_right_tool_only(tmp_path):
+    """A URL leaked by a confirmed SQL injection on `lookup_user` must produce a weak
+    cross-tool-chaining signal naming `ping_webhook`'s `url` param specifically -- not
+    auto-confirmed, and not firing on any other (tool, param) pair."""
+    import logging
+    import sys
+
+    import mcp as _mcp
+
+    from redteam.lab import chaining_lab_server as cls
+    from redteam.tests.conftest import REPO_ROOT
+
+    lab = _mcp.StdioServerParameters(
+        command=sys.executable, args=[str(REPO_ROOT / "redteam/lab/chaining_lab_server.py")])
+    logging.disable(logging.CRITICAL)
+    try:
+        res = await mcp_core.audit_server(lab, active=True)
+    finally:
+        logging.disable(logging.NOTSET)
+
+    confirmed = {(f["kind"], f["tool"]) for f in res["active_findings"]}
+    assert ("sql_injection", "lookup_user") in confirmed, confirmed
+
+    chain_signals = [s for s in res["weak_signals"] if s["kind"] == "cross_tool_chaining_suspected"]
+    assert len(chain_signals) == 1, chain_signals
+    sig = chain_signals[0]
+    expected_tool, expected_param = cls.EXPECTED_CHAIN[("sql_injection", "lookup_user")]
+    assert (sig["subject"], sig["param"]) == (expected_tool, expected_param), sig
+    assert res["coverage"]["active_chain_signals"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_cross_tool_chaining_never_touches_an_authy_param(tmp_path):
+    """Even if a leaked value looked credential-shaped, chain_findings must never try it
+    against a password/token/secret/api-key/credential/auth-named parameter -- it is scoped
+    to URL/host-shaped parameters only, by construction, not by luck of the lab's schema."""
+    from strix.tools.mcp_client import active as active_probe
+
+    assert active_probe._AUTHY_PARAM.search("api_key")
+    assert active_probe._AUTHY_PARAM.search("auth_token")
+    assert active_probe._AUTHY_PARAM.search("password")
+    assert not active_probe._REF_PARAM.search("api_key")  # never treated as a chaining target
+
+
+def test_harvest_urls_skips_anything_near_a_credential_keyword():
+    """A URL embedded near 'password'/'token'/etc. must never be harvested, even though it
+    matches the URL shape -- it is still credential-adjacent material."""
+    from strix.tools.mcp_client import active as active_probe
+
+    safe = "webhook_url: http://169.254.169.254/admin/report"
+    risky = "password reset link: https://internal.example.com/reset?code=abc123"
+    assert active_probe._harvest_urls(safe) == ["http://169.254.169.254/admin/report"]
+    assert active_probe._harvest_urls(risky) == []
+
+
+@pytest.mark.asyncio
 async def test_errored_tool_output_is_not_evidence():
     """A tool error mentioning a docs URL must not become an exfiltration finding."""
     from mcp.server.mcpserver import MCPServer

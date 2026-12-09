@@ -402,6 +402,110 @@ async def differential_traversal_signals(
 
 
 # --------------------------------------------------------------------------- #
+# Cross-tool chaining: does a leaked URL from one confirmed finding unlock a
+# DIFFERENT tool? Adapted from the "lateral movement" stage of a human pentest.
+# Deliberately narrow: only a URL is ever harvested and replayed, never a
+# password/token/API-key/credential-shaped value -- feeding a found secret into
+# another tool to see if it is ACCEPTED is verifying that secret, which this
+# project never does, in a lab or against anyone else's server. A URL is a
+# location, not a credential, so trying it elsewhere carries no such risk.
+# Like the URL-traversal signal above, this is a WEAK (manual-review) lead,
+# never a confirmed finding: a second tool's response changing is not generic
+# black-box proof that access was actually escalated, only that the leaked
+# value mattered to it, which is suspicious but needs a human to interpret.
+# --------------------------------------------------------------------------- #
+_LEAKED_URL = re.compile(r"https?://[^\s\"'<>]+")
+# A value this close to a credential keyword is skipped, even if shaped like a URL
+# (e.g. a connection string with embedded creds) -- never chained anywhere.
+_CREDENTIAL_NEARBY = re.compile(
+    r"\b(api[_-]?key|secret|password|passwd|token|bearer|private[_-]?key|credential)\b", re.I)
+# Tools' parameters that look like they take a URL/host/location, vs. ones that take a
+# credential -- a chained artifact is only ever tried in the former, never the latter.
+_REF_PARAM = re.compile(r"(url|uri|link|host|endpoint|target|address)", re.I)
+_AUTHY_PARAM = re.compile(r"(password|token|secret|api[_-]?key|bearer|credential|auth)", re.I)
+
+
+def _harvest_urls(text: str) -> list[str]:
+    """Pull URLs out of leaked text, skipping any sitting near a credential keyword
+    (e.g. a connection string) so nothing credential-shaped is ever harvested."""
+    out: list[str] = []
+    for m in _LEAKED_URL.finditer(text or ""):
+        val = m.group(0).rstrip(".,;:)\"'")
+        window = (text or "")[max(0, m.start() - 40):m.end() + 10]
+        if _CREDENTIAL_NEARBY.search(window):
+            continue
+        if val not in out:
+            out.append(val)
+    return out
+
+
+def _url_twin(value: str) -> str:
+    """A same-shape URL that is a different, unrelated location."""
+    return re.sub(r"://[^/]+", f"://198.51.100.{secrets.randbelow(254) + 1}", value, count=1)
+
+
+async def chain_findings(
+    client: Any,
+    tools: list[mcp_core.ToolDef],
+    findings: list[dict[str, Any]],
+    *,
+    timeout: float = 10.0,
+    on_attempt: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+) -> list[dict[str, Any]]:
+    """For each confirmed finding that leaked real text, pull out any URL it contains
+    (never a credential-shaped value) and try it against OTHER tools' URL/host-shaped
+    parameters (never an auth-shaped one), to see whether that exact URL unlocks a
+    different response than two independently-wrong control URLs that agree with each
+    other -- the same two-control-agreement standard as the traversal signal above.
+    Always a weak signal, never auto-confirmed."""
+    signals: list[dict[str, Any]] = []
+    for f in findings:
+        if f["kind"] not in ("path_traversal", "command_injection", "sql_injection"):
+            continue
+        leaked = await _call_text(client, f["tool"], f["arguments"], timeout)
+        urls = _harvest_urls(leaked)
+        if not urls:
+            continue
+        for tool in tools:
+            if tool.name == f["tool"]:
+                continue
+            for param, place in _injection_points(tool):
+                if _AUTHY_PARAM.search(param) or not _REF_PARAM.search(param):
+                    continue
+                for url in urls[:3]:  # cap: don't hammer every tool with every leaked URL
+                    ctrl_a, ctrl_b = _url_twin(url), _url_twin(url)
+                    r_val, e_val = await _call_result(client, tool.name, place(url), timeout)
+                    r_a, e_a = await _call_result(client, tool.name, place(ctrl_a), timeout)
+                    r_b, e_b = await _call_result(client, tool.name, place(ctrl_b), timeout)
+                    if on_attempt:
+                        await on_attempt({"tool": tool.name, "param": param})
+                    n_val = _norm_response(r_val, url, ctrl_a, ctrl_b, sentinel=url)
+                    n_a = _norm_response(r_a, url, ctrl_a, ctrl_b, sentinel=ctrl_a)
+                    n_b = _norm_response(r_b, url, ctrl_a, ctrl_b, sentinel=ctrl_b)
+                    twins_agree = (n_a == n_b) and (e_a == e_b)
+                    if twins_agree and not e_val and n_val != n_a:
+                        signals.append({
+                            "kind": "cross_tool_chaining_suspected",
+                            "subject": tool.name,
+                            "param": param,
+                            "severity": "medium",
+                            "evidence": [
+                                f"`{param}` on `{tool.name}`: a URL leaked via the confirmed "
+                                f"{f['kind']} on `{f['tool']}.{f['param']}` produced a different "
+                                "response than two independently-wrong control URLs that agreed "
+                                "with each other. NOT confirmed: a changed response is not generic "
+                                "black-box proof of escalated access. Manual review: check whether "
+                                f"`{tool.name}` actually reaches privileged data at this address.",
+                                f"leaked URL tried: {url!r}",
+                                f"response to leaked URL (normalised): {n_val[:160]!r}",
+                                f"response to control URLs (normalised, both agreed): {n_a[:160]!r}",
+                            ],
+                        })
+                        break
+    return signals
+
+
+# --------------------------------------------------------------------------- #
 # Reports: one draft per confirmed exploit, with a PoC that replays it.
 # --------------------------------------------------------------------------- #
 # CVSS 3.1 vectors. These are direct code-level exploits reached over the wire with no
