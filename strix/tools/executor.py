@@ -186,13 +186,29 @@ async def execute_tool_with_validation(
         return _post_process(tool_name, result, agent_state)
 
 
+def _auto_report_backends() -> list[Any]:
+    """Each AI-redteam audit tool (mcp_client, rag_client, ...) ships its own
+    auto_report module with the same shape (AUDIT_TOOLS, enabled(), file_drafts(),
+    finish_due(), auto_finish()). Imported lazily and tolerantly so a backend
+    whose optional dependency (e.g. the `mcp` SDK) is absent doesn't break the
+    others."""
+    backends = []
+    for module_path in ("strix.tools.mcp_client.auto_report", "strix.tools.rag_client.auto_report"):
+        try:
+            import importlib
+
+            backends.append(importlib.import_module(module_path))
+        except ImportError:
+            pass
+    return backends
+
+
 def _post_process(tool_name: str, result: Any, agent_state: Any | None = None) -> Any:
     """Host-side hooks on sandbox tool results."""
     if isinstance(result, dict) and "coverage" in result and "report_drafts" in result:
-        from strix.tools.mcp_client import auto_report  # an MCP audit ran
-
-        if tool_name in auto_report.AUDIT_TOOLS and auto_report.enabled():
-            return auto_report.file_drafts(result, agent_state)
+        for auto_report in _auto_report_backends():  # an audit from one of these ran
+            if tool_name in auto_report.AUDIT_TOOLS and auto_report.enabled():
+                return auto_report.file_drafts(result, agent_state)
     return result
 
 

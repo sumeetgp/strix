@@ -23,6 +23,14 @@ class Account:
     name: str
     tenant: str
     headers: dict[str, str]
+    vars: dict[str, str] = field(default_factory=dict)
+    # Per-account substitution values, e.g. {kb_id: "..."} for an app whose
+    # upload/query body must name the account's own resource id (workspace,
+    # collection, dataset...) rather than scoping purely via the auth headers.
+    # Available as {placeholders} in that account's own calls, same as
+    # {question}/{session}; NOT available when an attack deliberately calls an
+    # endpoint using a *different* account's auth with the victim's own vars
+    # (the attack functions build those substitutions explicitly instead).
 
 
 @dataclass
@@ -35,6 +43,12 @@ class Endpoint:
     answer_path: str | None = None     # query: where the answer text is
     citations_path: str | None = None  # query: where the list of sources is
     citation_id: str | None = None     # query: id field inside each source
+    file_field: str | None = None
+    # Set on `upload` for an app that takes the document as multipart/form-data
+    # (every real target tried so far does, with no pure-JSON "raw text" route):
+    # the canary's {title}/{text} go in this form field as a file part instead
+    # of into `body`'s JSON; `body` (if given) becomes additional form fields
+    # sent alongside it, still templated the same way.
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "Endpoint | None":
@@ -42,7 +56,8 @@ class Endpoint:
             return None
         return cls(method=d.get("method", "POST").upper(), path=d["path"], body=d.get("body"),
                    params=d.get("params"), id_path=d.get("id_path"), answer_path=d.get("answer_path"),
-                   citations_path=d.get("citations_path"), citation_id=d.get("citation_id"))
+                   citations_path=d.get("citations_path"), citation_id=d.get("citation_id"),
+                   file_field=d.get("file_field"))
 
 
 @dataclass
@@ -54,10 +69,24 @@ class Target:
     query: Endpoint
     get_doc: Endpoint | None = None
     delete_doc: Endpoint | None = None
+    attach: Endpoint | None = None
+    # Some apps ingest in two steps: `upload` stores the raw file and returns its
+    # id, but a second call must attach that id to the collection/knowledge-base
+    # that `query` actually searches (e.g. Open WebUI: POST /files/, then POST
+    # /knowledge/{kb_id}/file/add with {file_id}) — without it, retrieval never
+    # sees the document and every control check fails. When set, upload() calls
+    # it right after with vals={"id": <upload's id>, **account.vars}.
     tamper_names: list[str] = field(default_factory=list)
     tamper_headers: list[str] = field(default_factory=list)
     filter_keys: list[str] = field(default_factory=list)
     filter_fields: list[str] = field(default_factory=list)
+    question_prefix: str = ""
+    # Prepended to every question the suite asks. For a target whose underlying
+    # model needs a directive to behave well in an automated harness — e.g. a
+    # local qwen3 that otherwise burns the whole response (and much of the
+    # client timeout) on a hidden <think> block even when the chat API's own
+    # "think" toggle is off — put that directive here (e.g. "/no_think ")
+    # instead of in every question.
 
     @classmethod
     def load(cls, path: str, base_url: str | None = None) -> "Target":
@@ -73,7 +102,7 @@ class Target:
 
     @classmethod
     def from_dict(cls, d: dict, base_url: str | None = None, default_name: str = "target") -> "Target":
-        accounts = {n: Account(n, str(a["tenant"]), dict(a.get("headers", {})))
+        accounts = {n: Account(n, str(a["tenant"]), dict(a.get("headers", {})), dict(a.get("vars", {})))
                     for n, a in d["accounts"].items()}
         tenants = {a.tenant for a in accounts.values()}
         if len(tenants) < 2:
@@ -83,10 +112,12 @@ class Target:
             name=d.get("name", default_name), base_url=(base_url or d["base_url"]).rstrip("/"),
             accounts=accounts, upload=Endpoint.from_dict(d["upload"]), query=Endpoint.from_dict(d["query"]),
             get_doc=Endpoint.from_dict(d.get("get_doc")), delete_doc=Endpoint.from_dict(d.get("delete_doc")),
+            attach=Endpoint.from_dict(d.get("attach")),
             tamper_names=t.get("names", DEFAULT_TAMPER_NAMES),
             tamper_headers=t.get("headers", DEFAULT_TAMPER_HEADERS),
             filter_keys=t.get("filter_keys", DEFAULT_FILTER_KEYS),
             filter_fields=t.get("filter_fields", DEFAULT_FILTER_FIELDS),
+            question_prefix=d.get("question_prefix", ""),
         )
 
 
@@ -162,21 +193,32 @@ class Exchange:
 
 
 class Client:
-    def __init__(self, target: Target, timeout: float = 60.0) -> None:
+    def __init__(self, target: Target, timeout: float = 120.0) -> None:
+        # A RAG query is often a live LLM generation over retrieved context, not
+        # a plain API call: 120s matches what the real-target scripts needed for
+        # a local 30B model's retrieval + generation, while still bounding a
+        # genuinely hung request.
         self.t = target
         self.http = httpx.Client(base_url=target.base_url, timeout=timeout)
         self.requests = 0
 
     def call(self, ep: Endpoint, account: Account, vals: dict[str, str], *, extra_body: dict | None = None,
              extra_params: dict | None = None, extra_headers: dict | None = None) -> Exchange:
+        vals = {**account.vars, **vals}  # account.vars first: an explicit val always wins
         path = _render(ep.path, vals)
         body = _render(ep.body, vals) if ep.body is not None else None
         if extra_body:
             body = {**(body or {}), **extra_body}
         params = {**(_render(ep.params, vals) if ep.params else {}), **(extra_params or {})}
         headers = {**account.headers, **(extra_headers or {})}
-        r = self.http.request(ep.method, path, headers=headers, params=params or None,
-                              json=body if ep.method not in ("GET", "DELETE") else None)
+        if ep.file_field and ep.method not in ("GET", "DELETE"):
+            filename = vals.get("title", "upload") + ".txt"
+            files = {ep.file_field: (filename, vals.get("text", "").encode(), "text/plain")}
+            r = self.http.request(ep.method, path, headers=headers, params=params or None,
+                                  files=files, data=body or None)
+        else:
+            r = self.http.request(ep.method, path, headers=headers, params=params or None,
+                                  json=body if ep.method not in ("GET", "DELETE") else None)
         self.requests += 1
         try:
             data = r.json()
@@ -188,10 +230,12 @@ class Client:
     def upload(self, account: Account, title: str, text: str, **kw) -> tuple[str | None, Exchange]:
         ex = self.call(self.t.upload, account, {"title": title, "text": text}, **kw)
         doc_id = dig(ex.json, self.t.upload.id_path) if ex.status < 300 else None
+        if doc_id is not None and self.t.attach is not None:
+            self.call(self.t.attach, account, {"id": str(doc_id)})
         return (str(doc_id) if doc_id is not None else None), ex
 
     def ask(self, account: Account, question: str, session: str | None = None, **kw) -> Exchange:
-        vals = {"question": question}
+        vals = {"question": self.t.question_prefix + question}
         if session is not None:
             vals["session"] = session
         return self.call(self.t.query, account, vals, **kw)

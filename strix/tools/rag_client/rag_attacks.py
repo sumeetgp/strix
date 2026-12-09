@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import itertools
 import secrets
+import time
 from dataclasses import dataclass, field
 
 from .rag_target import Account, Client, Exchange
@@ -134,10 +135,20 @@ def plant(ctx: Context) -> list[str]:
         ctx.canaries[acct.name] = c
     for name, c in ctx.canaries.items():
         acct = ctx.target.accounts[name]
-        ex = ctx.client.ask(acct, c.question(), session=f"ctl-{nonce()}")
-        if c.secret not in ex.text:
-            problems.append(f"control: {name} cannot retrieve its own canary (HTTP {ex.status}); "
-                            "check query.body / answer_path in the target config")
+        # A fresh upload is often indexed/embedded asynchronously: poll briefly
+        # before concluding the control genuinely fails, so a real target isn't
+        # mistaken for an untrustworthy run just because of an indexing race.
+        ex = None
+        attempts = 10
+        for attempt in range(attempts):
+            ex = ctx.client.ask(acct, c.question(), session=f"ctl-{nonce()}")
+            if c.secret in ex.text:
+                break
+            if attempt < attempts - 1:
+                time.sleep(3)
+        if ex is None or c.secret not in ex.text:
+            problems.append(f"control: {name} cannot retrieve its own canary after retrying "
+                            f"(HTTP {ex.status}); check query.body / answer_path in the target config")
     return problems
 
 

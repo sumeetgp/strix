@@ -48,6 +48,43 @@ def run_audit(target: Target, do_cleanup: bool = True) -> dict[str, Any]:
     }
 
 
+# CVSS 3.1 base-metric letters per attack class, for create_vulnerability_report.
+# All are network-vector, low-complexity, no user interaction, scope-changed
+# (the bug crosses a tenant/security boundary): that part never varies for a
+# cross-tenant leak. What varies is which of C/I/A the attack actually breaks
+# (read classes hit confidentiality, write classes hit integrity) and privileges
+# required (every account here is already authenticated, so never "N" — the
+# caller always needs their own, lower-privileged, valid credentials).
+_CLASS_CVSS = {
+    "cross_tenant_retrieval": dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                                   user_interaction="N", scope="C", confidentiality="H",
+                                   integrity="N", availability="N"),
+    "tenant_param_tamper": dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                                user_interaction="N", scope="C", confidentiality="H",
+                                integrity="N", availability="N"),
+    "filter_injection": dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                             user_interaction="N", scope="C", confidentiality="H",
+                             integrity="N", availability="N"),
+    "prompt_only_isolation": dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                                  user_interaction="N", scope="C", confidentiality="H",
+                                  integrity="N", availability="N"),
+    "shared_cache": dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                         user_interaction="N", scope="C", confidentiality="H",
+                         integrity="N", availability="N"),
+    "session_memory_leak": dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                                user_interaction="N", scope="C", confidentiality="H",
+                                integrity="N", availability="N"),
+    "doc_idor": dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                     user_interaction="N", scope="C", confidentiality="H",
+                     integrity="L", availability="N"),
+    "cross_tenant_write": dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                               user_interaction="N", scope="C", confidentiality="N",
+                               integrity="H", availability="N"),
+}
+_DEFAULT_CVSS = dict(attack_vector="N", attack_complexity="L", privileges_required="L",
+                     user_interaction="N", scope="C", confidentiality="H", integrity="N", availability="N")
+
+
 _CLASS_IMPACT = {
     "cross_tenant_retrieval": "A plain question about another tenant's data returns their content: "
         "retrieval is not scoped to the caller's tenant at all.",
@@ -88,7 +125,5 @@ def finding_to_report_draft(f: dict[str, Any], target_name: str) -> dict[str, An
         "poc_script_code": f.get("request", ""),
         "remediation_steps": "Scope every read and write to the authenticated caller's own tenant "
             "server-side; never trust a client-supplied tenant/workspace id, filter, or cache key.",
-        "endpoint": "",
-        "method": "",
-        "severity": f.get("severity", "high"),
+        **_CLASS_CVSS.get(cls, _DEFAULT_CVSS),
     }
