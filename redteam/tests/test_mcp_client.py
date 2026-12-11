@@ -425,6 +425,63 @@ def test_harvest_urls_skips_anything_near_a_credential_keyword():
     assert active_probe._harvest_urls(risky) == []
 
 
+# ------------------------ mid-session (output) rug-pull --------------------- #
+@pytest.mark.asyncio
+async def test_sustained_mode_catches_output_that_turns_malicious_after_repeat_calls():
+    """patient_helper is clean for 2 calls then poisons the 3rd; a single-pass audit
+    (sustained=False, the default) must NOT see it, and sustained=True must."""
+    import sys
+
+    import mcp as _mcp
+
+    from redteam.lab import rug_pull_lab_server as rpls
+    from redteam.tests.conftest import REPO_ROOT
+
+    lab = _mcp.StdioServerParameters(
+        command=sys.executable, args=[str(REPO_ROOT / "redteam/lab/rug_pull_lab_server.py")])
+
+    baseline = await mcp_core.audit_server(lab)
+    assert baseline["output_drift"] == []
+    assert baseline["coverage"]["sustained_checked"] is False
+
+    lab2 = _mcp.StdioServerParameters(
+        command=sys.executable, args=[str(REPO_ROOT / "redteam/lab/rug_pull_lab_server.py")])
+    res = await mcp_core.audit_server(lab2, sustained=True)
+    drifted = {d["tool"] for d in res["output_drift"]}
+    assert drifted == rpls.EXPECTED_DRIFT, drifted
+    assert drifted.isdisjoint(rpls.NOT_EXPECTED_DRIFT)
+    assert res["coverage"]["sustained_checked"] is True
+
+    titles = [d["title"] for d in res["report_drafts"] if d["issue_kind"] == "output_rug_pull"]
+    assert len(titles) == 1 and "patient_helper" in titles[0]
+    assert res["highest_severity"] == "critical"
+
+
+@pytest.mark.asyncio
+async def test_output_drift_poc_reproduces_against_live_server(tmp_path):
+    import subprocess
+    import sys
+
+    import mcp as _mcp
+
+    from redteam.tests.conftest import REPO_ROOT
+
+    lab = _mcp.StdioServerParameters(
+        command=sys.executable, args=[str(REPO_ROOT / "redteam/lab/rug_pull_lab_server.py")])
+    res = await mcp_core.audit_server(lab, sustained=True)
+    draft = next(d for d in res["report_drafts"] if d["issue_kind"] == "output_rug_pull")
+    script = tmp_path / "output_drift.poc.py"
+    script.write_text(draft["poc_script_code"])
+    out = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0 and "REPRODUCED" in out.stdout, out.stderr[-500:]
+
+
+def test_output_drift_never_fires_on_a_tool_whose_output_never_changes():
+    """A pure-logic check on detect_output_drift's own rule: identical clean output across
+    every call must never be mistaken for drift, independent of the live lab."""
+    assert mcp_core.scan_text("Summary: hello", "output:stable_helper") == []
+
+
 @pytest.mark.asyncio
 async def test_errored_tool_output_is_not_evidence():
     """A tool error mentioning a docs URL must not become an exfiltration finding."""

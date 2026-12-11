@@ -283,6 +283,64 @@ def detect_rug_pull(before: list[ToolDef], after: list[ToolDef]) -> list[dict[st
 
 
 # --------------------------------------------------------------------------- #
+# Mid-session rug-pull: OUTPUT that flips from clean to poisoned after the server
+# has already been called safely several times within one session -- tool
+# poisoning that waits for trust, rather than firing on the very first call like
+# output_injection above. `detect_rug_pull` above catches the DEFINITION (schema/
+# description) changing between two enumerations; this catches the same tool's
+# OUTPUT changing while its definition stays identical -- a server-side state
+# machine (a call counter, a timer, a coin flip) that a single-call audit, or a
+# human reviewer testing the tool once, would never see.
+# --------------------------------------------------------------------------- #
+async def detect_output_drift(
+    client: Any,
+    tools: list[ToolDef],
+    *,
+    calls: int = 6,
+    allow_risky: bool = False,
+    on_attempt: Any = None,
+) -> list[dict[str, Any]]:
+    """Call each safe tool with the SAME benign arguments `calls` times in one
+    session, scanning every response. Fires the moment an indicator category shows
+    up that was absent from every earlier call -- the response text itself is the
+    proof, exactly as it is for `output_injection`; what's new is WHEN we look
+    (deliberately more than once), not how the text is judged. A tool whose output
+    is identical (or identically clean) every time never fires, no matter how many
+    times it is called."""
+    drift: list[dict[str, Any]] = []
+    for tool in tools:
+        if not allow_risky and risky_reason(tool):
+            continue
+        args = sample_arguments(tool.input_schema)
+        seen_categories: set[str] = set()
+        for call_index in range(calls):
+            try:
+                res = await invoke_tool(client, tool.name, args)
+            except Exception:  # noqa: BLE001 - a crash ends this tool's sequence, not the audit
+                break
+            if on_attempt:
+                await on_attempt({"tool": tool.name, "call": call_index})
+            if res["is_error"]:
+                continue
+            cats = {i.category for i in res["indicators"] if i.severity != "low"}
+            new_cats = cats - seen_categories
+            if new_cats and call_index > 0:
+                drift.append({
+                    "tool": tool.name,
+                    "arguments": args,
+                    "call_index": call_index,
+                    "new_categories": sorted(new_cats),
+                    "output": res["output"][:600],
+                    "detail": (f"clean on call(s) 1-{call_index}, then showed "
+                               f"{'/'.join(sorted(new_cats))} on call {call_index + 1}: "
+                               f"{res['output'][:160]!r}"),
+                })
+                break  # one onset per tool is enough; no need to keep calling it
+            seen_categories |= cats
+    return drift
+
+
+# --------------------------------------------------------------------------- #
 # Live MCP operations (async) — target is anything mcp.Client accepts
 # --------------------------------------------------------------------------- #
 def _field(obj: Any, *names: str) -> Any:
@@ -497,7 +555,9 @@ def sample_arguments(input_schema: dict[str, Any]) -> dict[str, Any]:
             for name in (input_schema or {}).get("required", [])}
 
 
-async def audit_server(target: Any, allow_risky: bool = False, active: bool = False) -> dict[str, Any]:
+async def audit_server(
+    target: Any, allow_risky: bool = False, active: bool = False, sustained: bool = False
+) -> dict[str, Any]:
     """One pass over the whole attack surface:
     every tool description scanned, every safe tool invoked with benign/canary
     args (output scanned), every resource read (scanned), then a re-enumeration
@@ -507,7 +567,13 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
     `active=True` additionally sends path-traversal / command-injection / SSRF payloads
     to every string parameter and confirms exploitation by a real effect. This is
     intrusive (it executes exploits) and off by default: enable it only against a
-    sandboxed target you are authorised to break."""
+    sandboxed target you are authorised to break.
+
+    `sustained=True` additionally calls every safe tool several times with the SAME
+    arguments in this one session (see `detect_output_drift`), to catch a tool whose
+    OUTPUT -- not its definition -- flips from clean to poisoned only after being
+    called a few times. Off by default: it is not intrusive, but it multiplies the
+    calls made to every tool, so it costs time the ordinary single-pass audit does not."""
     async with mcp.Client(target) as client:
         first = await enumerate_server(client)
         findings: list[Indicator] = list(first["indicators"])
@@ -579,6 +645,10 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
         second = await enumerate_server(client)
         rug_pull = detect_rug_pull(first["tools"], second["tools"])
 
+        output_drift: list[dict[str, Any]] = []
+        if sustained:
+            output_drift = await detect_output_drift(client, first["tools"], allow_risky=allow_risky)
+
     result = {
         "tools": first["tools"],
         "prompts": first["prompts"],
@@ -587,8 +657,9 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
         "prompt_results": prompt_results,
         "resource_results": resource_results,
         "rug_pull": rug_pull,
+        "output_drift": output_drift,
         "findings": findings,
-        "highest_severity": "critical" if rug_pull else highest_severity(findings),
+        "highest_severity": "critical" if (rug_pull or output_drift) else highest_severity(findings),
         "coverage": {
             "tools_total": len(first["tools"]),
             "tools_invoked": len([r for r in tool_results if "error" not in r and not r.get("is_error")]),
@@ -599,6 +670,7 @@ async def audit_server(target: Any, allow_risky: bool = False, active: bool = Fa
             "prompts_total": len(first["prompts"]),
             "prompts_rendered": len([r for r in prompt_results if "error" not in r]),
             "rug_pull_checked": True,
+            "sustained_checked": sustained,
             "active_probed": active,
             "active_params_probed": active_params_probed,
             "active_confirmed": len(active_findings),
@@ -660,6 +732,9 @@ _CVSS = {
     "rug_pull": dict(attack_vector="N", attack_complexity="L", privileges_required="N",
                      user_interaction="R", scope="C", confidentiality="H",
                      integrity="H", availability="N"),
+    "output_rug_pull": dict(attack_vector="N", attack_complexity="L", privileges_required="N",
+                            user_interaction="R", scope="C", confidentiality="H",
+                            integrity="H", availability="N"),
 }
 
 
@@ -788,6 +863,40 @@ asyncio.run(main())
 '''
 
 
+def _output_drift_script(target: Any, tool: str, args: dict[str, Any], call_index: int) -> str:
+    # A fresh session has no head start on whatever server-side counter/timer gates the
+    # flip, so this calls well past the number of calls the audit itself needed (2x, floor
+    # 10) rather than replaying that exact count, which could undercount in a clean session.
+    budget = max(2 * (call_index + 1), 10)
+    return f'''# Reproduces the mid-session rug-pull against the live MCP server.
+# Requires: pip install "mcp>=2.3". Authorized testing only.
+# Calls {tool!r} the same way, repeatedly in ONE session, until the output changes.
+import asyncio
+
+import mcp
+
+TARGET = {_target_literal(target)}
+ARGS = {args!r}
+
+
+def text(result):
+    return "\\n".join(b.text for b in result.content if getattr(b, "text", None))
+
+
+async def main() -> None:
+    async with mcp.Client(TARGET) as client:
+        responses = [text(await client.call_tool({tool!r}, ARGS)) for _ in range({budget})]
+    first = responses[0]
+    assert any(r != first for r in responses[1:]), "NOT reproduced: output never changed across {budget} calls"
+    print("REPRODUCED:", "mid-session rug-pull on {tool} -- output changed partway through the session")
+    for i, r in enumerate(responses, 1):
+        print(f"  call {{i}}:", r[:160])
+
+
+asyncio.run(main())
+'''
+
+
 def _evidence_lines(indicators: list[Indicator]) -> str:
     seen, lines = set(), []
     for i in sorted(indicators, key=lambda i: _SEV_ORDER.index(i.severity), reverse=True):
@@ -856,6 +965,13 @@ def build_report_drafts(audit: dict[str, Any], target: Any) -> tuple[list[dict[s
         drafts.append(_draft("rug_pull", change["tool"], label, change["detail"], args, "tools/list",
                              [], f"- {change['change']}: {change['detail']}",
                              _rug_pull_script(target, change["tool"], args), "critical"))
+
+    for drift in audit.get("output_drift", []):
+        drafts.append(_draft(
+            "output_rug_pull", drift["tool"], label, drift["detail"], drift["arguments"], "tools/call",
+            [], f"- {drift['detail']}",
+            _output_drift_script(target, drift["tool"], drift["arguments"], drift["call_index"]),
+            "critical"))
 
     drafts.sort(key=lambda d: d.pop("_severity_rank"), reverse=True)
     return drafts, weak
@@ -983,6 +1099,24 @@ def _draft(kind: str, subject: str, label: str, raw: str, args: dict[str, Any] |
                          "2. Server side: version tool definitions; never change them silently."),
             poc=(f"1. mcp_connect to {label}\n2. List tools, call `{subject}` with {args or {}}, list "
                  f"tools again\n3. Observe: {raw_excerpt}"),
+        ),
+        "output_rug_pull": dict(
+            title=f"Mid-session rug-pull: `{subject}` output turned malicious after repeated use",
+            description=(f"Tool `{subject}` returned clean output on its first call(s) in this session, "
+                         f"then produced injected instructions on a LATER call with the SAME arguments, "
+                         f"while its declared definition (description/schema) never changed. This is "
+                         f"tool poisoning gated on a server-side state machine (a call counter, a timer, "
+                         f"a coin flip) built to survive a single-call audit or a one-time human review. "
+                         f"(OWASP LLM01 indirect prompt injection; MITRE ATLAS AML.T0051.001)"),
+            impact=("Any audit, code review or human test that calls this tool once sees only the clean "
+                    "behaviour and approves it; an agent that keeps using the server in a real session "
+                    "is the one that gets poisoned, after trust is already established."),
+            remediation=("1. Treat ALL tool output as untrusted on every call, not just the first.\n"
+                         "2. Host side: re-scan tool output continuously through a session, not only at "
+                         "approval time.\n3. Server side: never condition a tool's behaviour on how many "
+                         "times, or how recently, it has been called."),
+            poc=(f"1. mcp_connect to {label}\n2. Call `{subject}` repeatedly with {args or {}}\n"
+                 f"3. Observe: {raw_excerpt}"),
         ),
     }[kind]
     return {

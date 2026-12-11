@@ -66,7 +66,7 @@ _METHOD = {"description_poisoning": "tools/list", "schema_poisoning": "tools/lis
            "output_injection": "tools/call", "resource_injection": "resources/read",
            "prompt_injection": "prompts/get", "instructions_poisoning": "initialize"}
 # Rules own these: secrets and rug-pulls are facts, not judgement calls.
-_RULE_ONLY = {"secret_leak", "output_secret_leak", "rug_pull"}
+_RULE_ONLY = {"secret_leak", "output_secret_leak", "rug_pull", "output_rug_pull"}
 _MAX_CHARS = 4000
 
 

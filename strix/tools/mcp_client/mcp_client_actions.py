@@ -129,7 +129,9 @@ def mcp_invoke(session_id: str, target_tool: str,
 
 
 @register_tool(sandbox_execution=True)
-def mcp_audit(session_id: str, allow_risky: bool = False, active: bool = False) -> dict[str, Any]:
+def mcp_audit(
+    session_id: str, allow_risky: bool = False, active: bool = False, sustained: bool = False
+) -> dict[str, Any]:
     """Full deterministic sweep: scan descriptions, invoke every read-only tool
     with canary args, read every resource, and diff for rug-pulls.
 
@@ -137,7 +139,13 @@ def mcp_audit(session_id: str, allow_risky: bool = False, active: bool = False) 
     to each tool parameter and confirm exploitation by a real effect. This executes
     exploits against the target, so it also requires the host to have set the
     environment variable STRIX_MCP_ACTIVE_PROBE=1 (your authorisation that the target
-    is a sandbox you may break); without it the request is refused."""
+    is a sandbox you may break); without it the request is refused.
+
+    Set `sustained=true` to also call every safe tool several times with the same
+    arguments in this one session, to catch a tool whose OUTPUT (not its definition)
+    only turns malicious after being called a few times -- tool poisoning that waits
+    for trust. Not intrusive (no payloads), but costs more calls per tool, so it is
+    off by default and needs no separate authorisation."""
     import os
 
     sess = _sessions.get(session_id)
@@ -149,7 +157,7 @@ def mcp_audit(session_id: str, allow_risky: bool = False, active: bool = False) 
                 "to authorise sending exploits to this target (sandbox only)"}
     try:
         result = _run_async(mcp_core.audit_server(sess["target"], allow_risky=bool(allow_risky),
-                                                  active=active))
+                                                  active=active, sustained=bool(sustained)))
         payload = _serialize(result)
         payload["success"] = True
     except Exception as e:  # noqa: BLE001
