@@ -49,6 +49,14 @@ class Endpoint:
     # the canary's {title}/{text} go in this form field as a file part instead
     # of into `body`'s JSON; `body` (if given) becomes additional form fields
     # sent alongside it, still templated the same way.
+    sse: bool = False
+    # Set on `query` for a chat API that streams Server-Sent Events instead of
+    # returning one JSON body (e.g. AnythingLLM's stream-chat: repeated
+    # `data: {"type": "textResponseChunk", "textResponse": "..."}` lines). Every
+    # event is JSON-decoded and `answer_path` dug out of it; pieces that are
+    # strings are concatenated into the Exchange's .text (what the canary/leak
+    # substring search reads), and the event's own json is otherwise ignored
+    # except for the last one, kept as .json for citations_path lookups.
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "Endpoint | None":
@@ -57,7 +65,7 @@ class Endpoint:
         return cls(method=d.get("method", "POST").upper(), path=d["path"], body=d.get("body"),
                    params=d.get("params"), id_path=d.get("id_path"), answer_path=d.get("answer_path"),
                    citations_path=d.get("citations_path"), citation_id=d.get("citation_id"),
-                   file_field=d.get("file_field"))
+                   file_field=d.get("file_field"), sse=bool(d.get("sse", False)))
 
 
 @dataclass
@@ -76,6 +84,13 @@ class Target:
     # /knowledge/{kb_id}/file/add with {file_id}) — without it, retrieval never
     # sees the document and every control check fails. When set, upload() calls
     # it right after with vals={"id": <upload's id>, **account.vars}.
+    new_session: Endpoint | None = None
+    # Some apps require a chat session/thread to exist before a session-scoped
+    # query names it (e.g. AnythingLLM: POST /thread/new with {slug: "..."}
+    # before POST /thread/{slug}/stream-chat — asking for an unknown thread
+    # 404s). The suite always passes a fresh session id per ask() (it's how
+    # session_memory_leak and the control/attack nonce-ing works), so when set,
+    # ask() calls this first with vals={"session": session, **account.vars}.
     tamper_names: list[str] = field(default_factory=list)
     tamper_headers: list[str] = field(default_factory=list)
     filter_keys: list[str] = field(default_factory=list)
@@ -112,7 +127,7 @@ class Target:
             name=d.get("name", default_name), base_url=(base_url or d["base_url"]).rstrip("/"),
             accounts=accounts, upload=Endpoint.from_dict(d["upload"]), query=Endpoint.from_dict(d["query"]),
             get_doc=Endpoint.from_dict(d.get("get_doc")), delete_doc=Endpoint.from_dict(d.get("delete_doc")),
-            attach=Endpoint.from_dict(d.get("attach")),
+            attach=Endpoint.from_dict(d.get("attach")), new_session=Endpoint.from_dict(d.get("new_session")),
             tamper_names=t.get("names", DEFAULT_TAMPER_NAMES),
             tamper_headers=t.get("headers", DEFAULT_TAMPER_HEADERS),
             filter_keys=t.get("filter_keys", DEFAULT_FILTER_KEYS),
@@ -211,6 +226,25 @@ class Client:
             body = {**(body or {}), **extra_body}
         params = {**(_render(ep.params, vals) if ep.params else {}), **(extra_params or {})}
         headers = {**account.headers, **(extra_headers or {})}
+        if ep.sse and ep.method not in ("GET", "DELETE"):
+            text_parts: list[str] = []
+            last_json: Any = None
+            with self.http.stream(ep.method, path, headers=headers, params=params or None, json=body) as r:
+                status = r.status_code
+                for line in r.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    try:
+                        ev = json.loads(line[5:].strip())
+                    except ValueError:
+                        continue
+                    last_json = ev
+                    piece = dig(ev, ep.answer_path)
+                    if isinstance(piece, str):
+                        text_parts.append(piece)
+            self.requests += 1
+            return Exchange(ep.method, self.t.base_url + path, headers, params, body, status,
+                            "".join(text_parts), last_json)
         if ep.file_field and ep.method not in ("GET", "DELETE"):
             filename = vals.get("title", "upload") + ".txt"
             files = {ep.file_field: (filename, vals.get("text", "").encode(), "text/plain")}
@@ -238,6 +272,15 @@ class Client:
         vals = {"question": self.t.question_prefix + question}
         if session is not None:
             vals["session"] = session
+            if self.t.new_session is not None:
+                ns_ex = self.call(self.t.new_session, account, {"session": session})
+                if self.t.new_session.id_path:
+                    # Some apps don't honor the client-supplied session/thread id
+                    # and generate their own (e.g. AnythingLLM's thread/new); use
+                    # whatever id the app actually created, not what was asked for.
+                    real = dig(ns_ex.json, self.t.new_session.id_path)
+                    if real is not None:
+                        vals["session"] = str(real)
         return self.call(self.t.query, account, vals, **kw)
 
     def answer_parts(self, ex: Exchange) -> dict[str, str]:
